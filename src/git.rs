@@ -6,15 +6,20 @@ use std::time::Duration;
 pub struct GitStatus {
     pub branch: String,
     pub dirty: bool,
-    #[allow(dead_code)]
     pub ahead: usize,
-    #[allow(dead_code)]
     pub behind: usize,
-    #[allow(dead_code)]
     pub staged: usize,
-    #[allow(dead_code)]
     pub unstaged: usize,
     pub untracked: usize,
+}
+
+/// Information about a single git commit.
+#[derive(Debug, Clone)]
+pub struct CommitInfo {
+    pub message: String,
+    pub author: String,
+    pub time_ago: String,
+    pub hash: String,
 }
 
 const GIT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -113,4 +118,37 @@ pub fn get_git_status(path: &Path) -> Option<GitStatus> {
         unstaged,
         untracked,
     })
+}
+
+/// Retrieve recent commit history for the repository at `path`.
+///
+/// Returns up to `max_count` commits. Returns an empty vec on error
+/// (e.g. if `path` is not a git repository or has no commits).
+pub fn get_commit_history(path: &Path, max_count: usize) -> Vec<CommitInfo> {
+    let max_count_arg = format!("--max-count={}", max_count);
+    let output = run_git(
+        &["log", &max_count_arg, "--format=%s|%an|%ar|%h"],
+        path,
+        GIT_TIMEOUT,
+    );
+
+    match output {
+        Some(out) => out
+            .lines()
+            .filter_map(|line| {
+                let parts: Vec<&str> = line.splitn(4, '|').collect();
+                if parts.len() == 4 {
+                    Some(CommitInfo {
+                        message: parts[0].to_string(),
+                        author: parts[1].to_string(),
+                        time_ago: parts[2].to_string(),
+                        hash: parts[3].to_string(),
+                    })
+                } else {
+                    None
+                }
+            })
+            .collect(),
+        None => Vec::new(),
+    }
 }

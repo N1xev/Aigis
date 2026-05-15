@@ -8,6 +8,8 @@ use ratatui::{
 
 use crate::app::App;
 
+mod detail_pane;
+
 /// Render the application UI into the given frame.
 pub fn render(app: &App, frame: &mut Frame) {
     let [header_area, main_area, status_area] = Layout::vertical([
@@ -40,6 +42,12 @@ pub fn render(app: &App, frame: &mut Frame) {
             .alignment(Alignment::Center);
         frame.render_widget(empty_msg, main_area);
     } else {
+        let [list_area, detail_area] = Layout::horizontal([
+            Constraint::Percentage(30),
+            Constraint::Percentage(70),
+        ])
+        .areas(main_area);
+
         let items: Vec<ListItem> = app
             .projects
             .iter()
@@ -77,7 +85,10 @@ pub fn render(app: &App, frame: &mut Frame) {
 
         let mut list_state = ratatui::widgets::ListState::default();
         list_state.select(Some(app.selected_index));
-        frame.render_stateful_widget(list_widget, main_area, &mut list_state);
+        frame.render_stateful_widget(list_widget, list_area, &mut list_state);
+
+        // ── Detail pane ──────────────────────────────────────────
+        detail_pane::render_detail(app, detail_area, frame);
     }
 
     // ── Status bar ──────────────────────────────────────────────
