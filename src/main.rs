@@ -51,8 +51,10 @@ fn run(
                     app::EventResult::Quit => break,
                     app::EventResult::Continue => {}
                     app::EventResult::Action(action) => {
+                        let real_index =
+                            app.filtered_indices[app.selected_index];
                         let path =
-                            app.projects[app.selected_index].path.clone();
+                            app.projects[real_index].path.clone();
                         // Leave TUI mode so the external program can use
                         // the terminal normally.
                         restore_terminal()?;

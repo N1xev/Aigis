@@ -1,5 +1,5 @@
 use ratatui::{
-    layout::{Alignment, Constraint, Layout},
+    layout::{Alignment, Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, List, ListItem, Paragraph},
@@ -12,88 +12,170 @@ mod detail_pane;
 
 /// Render the application UI into the given frame.
 pub fn render(app: &App, frame: &mut Frame) {
-    let [header_area, main_area, status_area] = Layout::vertical([
-        Constraint::Length(1),
-        Constraint::Fill(1),
-        Constraint::Length(1),
-    ])
-    .areas(frame.area());
+    let has_search = matches!(app.mode, crate::app::AppMode::Search);
+
+    let constraints = if has_search {
+        vec![
+            Constraint::Length(1), // header
+            Constraint::Length(1), // search bar
+            Constraint::Fill(1),   // main content
+            Constraint::Length(1), // status bar
+        ]
+    } else {
+        vec![
+            Constraint::Length(1), // header
+            Constraint::Fill(1),   // main content
+            Constraint::Length(1), // status bar
+        ]
+    };
+
+    let chunks = Layout::vertical(constraints).split(frame.area());
+    let header_area = chunks[0];
+    let main_area = if has_search { chunks[2] } else { chunks[1] };
+    let status_area = chunks[if has_search { 3 } else { 2 }];
 
     // ── Header bar ──────────────────────────────────────────────
+    render_header(app, header_area, frame);
+
+    // ── Search bar ──────────────────────────────────────────────
+    if has_search {
+        let search_area = chunks[1];
+        let search_text = if app.search_query.is_empty() {
+            "  Search: /".to_string()
+        } else {
+            format!("  Search: /{}", app.search_query)
+        };
+        let search_bar = Paragraph::new(search_text)
+            .style(Style::new().bg(Color::Blue).fg(Color::White));
+        frame.render_widget(search_bar, search_area);
+    }
+
+    // ── Main content ────────────────────────────────────────────
+    if app.filtered_indices.is_empty() {
+        render_empty(app, main_area, frame);
+    } else {
+        render_project_list(app, main_area, frame);
+        render_detail_pane(app, main_area, frame);
+    }
+
+    // ── Status bar ──────────────────────────────────────────────
+    render_status(app, has_search, status_area, frame);
+}
+
+// ── Header ───────────────────────────────────────────────────
+
+fn render_header(app: &App, area: Rect, frame: &mut Frame) {
     let [header_left, header_right] = Layout::horizontal([
         Constraint::Fill(1),
         Constraint::Fill(1),
     ])
-    .areas(header_area);
+    .areas(area);
 
     let title = Paragraph::new("Aigis")
         .style(Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD));
     frame.render_widget(title, header_left);
 
-    let count_label = Paragraph::new(format!("{} projects", app.projects.len()))
+    let has_filter = app.filtered_indices.len() < app.projects.len();
+    let count_label = if has_filter {
+        Paragraph::new(format!(
+            "{}/{} projects",
+            app.filtered_indices.len(),
+            app.projects.len()
+        ))
         .style(Style::new().fg(Color::DarkGray))
-        .alignment(Alignment::Right);
-    frame.render_widget(count_label, header_right);
-
-    // ── Main content ────────────────────────────────────────────
-    if app.projects.is_empty() {
-        let empty_msg = Paragraph::new("No projects found. Add projects to ~/Projects")
-            .style(Style::new().fg(Color::DarkGray))
-            .alignment(Alignment::Center);
-        frame.render_widget(empty_msg, main_area);
+        .alignment(Alignment::Right)
     } else {
-        let [list_area, detail_area] = Layout::horizontal([
-            Constraint::Percentage(30),
-            Constraint::Percentage(70),
-        ])
-        .areas(main_area);
+        Paragraph::new(format!("{} projects", app.projects.len()))
+            .style(Style::new().fg(Color::DarkGray))
+            .alignment(Alignment::Right)
+    };
+    frame.render_widget(count_label, header_right);
+}
 
-        let items: Vec<ListItem> = app
-            .projects
-            .iter()
-            .map(|p| {
-                let name_span = Span::raw(&p.name);
-                let branch_span = match &p.git_status {
-                    Some(gs) => {
-                        let color = if gs.untracked > 0 {
-                            Color::Red
-                        } else if gs.dirty {
-                            Color::Yellow
-                        } else {
-                            Color::Green
-                        };
-                        Span::styled(format!("  {}", gs.branch), Style::new().fg(color))
-                    }
-                    None => Span::styled("  ?", Style::new().fg(Color::DarkGray)),
-                };
-                ListItem::new(Line::from(vec![name_span, branch_span]))
-            })
-            .collect();
+// ── Empty state ──────────────────────────────────────────────
 
-        let list = Block::bordered()
-            .title("Projects")
-            .style(Style::new().fg(Color::White));
+fn render_empty(app: &App, area: Rect, frame: &mut Frame) {
+    let msg = if app.projects.is_empty() {
+        "No projects found. Add projects to ~/Projects"
+    } else {
+        "No matching projects"
+    };
+    let empty_msg = Paragraph::new(msg)
+        .style(Style::new().fg(Color::DarkGray))
+        .alignment(Alignment::Center);
+    frame.render_widget(empty_msg, area);
+}
 
-        let list_widget = List::new(items)
-            .block(list)
-            .highlight_style(
-                Style::new()
-                    .fg(Color::Green)
-                    .add_modifier(Modifier::BOLD),
-            )
-            .highlight_symbol("> ");
+// ── Project list ─────────────────────────────────────────────
 
-        let mut list_state = ratatui::widgets::ListState::default();
-        list_state.select(Some(app.selected_index));
-        frame.render_stateful_widget(list_widget, list_area, &mut list_state);
+fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
+    let [list_area, _detail_area] = Layout::horizontal([
+        Constraint::Percentage(30),
+        Constraint::Percentage(70),
+    ])
+    .areas(area);
 
-        // ── Detail pane ──────────────────────────────────────────
-        detail_pane::render_detail(app, detail_area, frame);
-    }
+    let items: Vec<ListItem> = app
+        .filtered_indices
+        .iter()
+        .map(|&i| {
+            let p = &app.projects[i];
+            let name_span = Span::raw(&p.name);
+            let branch_span = match &p.git_status {
+                Some(gs) => {
+                    let color = if gs.untracked > 0 {
+                        Color::Red
+                    } else if gs.dirty {
+                        Color::Yellow
+                    } else {
+                        Color::Green
+                    };
+                    Span::styled(format!("  {}", gs.branch), Style::new().fg(color))
+                }
+                None => Span::styled("  ?", Style::new().fg(Color::DarkGray)),
+            };
+            ListItem::new(Line::from(vec![name_span, branch_span]))
+        })
+        .collect();
 
-    // ── Status bar ──────────────────────────────────────────────
-    let status_text = " [o] open  [s] shell  [t] tests  [l] lazygit  [q] quit ";
+    let list = Block::bordered()
+        .title("Projects")
+        .style(Style::new().fg(Color::White));
+
+    let list_widget = List::new(items)
+        .block(list)
+        .highlight_style(
+            Style::new()
+                .fg(Color::Green)
+                .add_modifier(Modifier::BOLD),
+        )
+        .highlight_symbol("> ");
+
+    let mut list_state = ratatui::widgets::ListState::default();
+    list_state.select(Some(app.selected_index));
+    frame.render_stateful_widget(list_widget, list_area, &mut list_state);
+}
+
+// ── Detail pane ──────────────────────────────────────────────
+
+fn render_detail_pane(app: &App, area: Rect, frame: &mut Frame) {
+    let [_list_area, detail_area] = Layout::horizontal([
+        Constraint::Percentage(30),
+        Constraint::Percentage(70),
+    ])
+    .areas(area);
+    detail_pane::render_detail(app, detail_area, frame);
+}
+
+// ── Status bar ───────────────────────────────────────────────
+
+fn render_status(_app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
+    let status_text = if has_search {
+        " [/] type to filter  [Esc] cancel  [Enter] confirm "
+    } else {
+        " [/] search  [o] open  [s] shell  [t] tests  [l] lazygit  [q] quit "
+    };
     let status = Paragraph::new(status_text)
         .style(Style::new().bg(Color::DarkGray).fg(Color::White));
-    frame.render_widget(status, status_area);
+    frame.render_widget(status, area);
 }

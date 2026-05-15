@@ -10,11 +10,12 @@ use crate::app::App;
 
 /// Render the detail pane for the selected project.
 pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
-    if app.projects.is_empty() {
+    if app.filtered_indices.is_empty() {
         return;
     }
 
-    let project = &app.projects[app.selected_index];
+    let real_index = app.filtered_indices[app.selected_index];
+    let project = &app.projects[real_index];
     let git_status = &project.git_status;
 
     // ── Outer block ──────────────────────────────────────────────
