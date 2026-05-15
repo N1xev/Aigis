@@ -11,6 +11,21 @@ pub enum AppMode {
     Help,
 }
 
+/// Result of handling a key event.
+pub enum EventResult {
+    Quit,
+    Continue,
+    Action(Action),
+}
+
+/// An action to perform on the selected project.
+pub enum Action {
+    OpenEditor,
+    OpenShell,
+    RunTests,
+    OpenGitTool,
+}
+
 /// The main application state.
 pub struct App {
     #[allow(dead_code)]
@@ -35,30 +50,57 @@ impl App {
 
     /// Handle a key event.
     ///
-    /// Returns `true` if the application should quit.
-    pub fn handle_event(&mut self, key: KeyEvent) -> bool {
-        if key.kind == KeyEventKind::Press {
-            match key.code {
-                KeyCode::Char('q') => return true,
-                KeyCode::Up => {
-                    if self.projects.is_empty() {
-                        return false;
-                    }
-                    if self.selected_index == 0 {
-                        self.selected_index = self.projects.len() - 1;
-                    } else {
-                        self.selected_index -= 1;
-                    }
-                }
-                KeyCode::Down => {
-                    if self.projects.is_empty() {
-                        return false;
-                    }
-                    self.selected_index = (self.selected_index + 1) % self.projects.len();
-                }
-                _ => {}
-            }
+    /// Returns an `EventResult` indicating what should happen next.
+    pub fn handle_event(&mut self, key: KeyEvent) -> EventResult {
+        if key.kind != KeyEventKind::Press {
+            return EventResult::Continue;
         }
-        false
+
+        match key.code {
+            KeyCode::Char('q') => EventResult::Quit,
+            KeyCode::Char('o') | KeyCode::Enter => {
+                if self.projects.is_empty() {
+                    return EventResult::Continue;
+                }
+                EventResult::Action(Action::OpenEditor)
+            }
+            KeyCode::Char('s') => {
+                if self.projects.is_empty() {
+                    return EventResult::Continue;
+                }
+                EventResult::Action(Action::OpenShell)
+            }
+            KeyCode::Char('t') => {
+                if self.projects.is_empty() {
+                    return EventResult::Continue;
+                }
+                EventResult::Action(Action::RunTests)
+            }
+            KeyCode::Char('l') => {
+                if self.projects.is_empty() {
+                    return EventResult::Continue;
+                }
+                EventResult::Action(Action::OpenGitTool)
+            }
+            KeyCode::Up => {
+                if self.projects.is_empty() {
+                    return EventResult::Continue;
+                }
+                if self.selected_index == 0 {
+                    self.selected_index = self.projects.len() - 1;
+                } else {
+                    self.selected_index -= 1;
+                }
+                EventResult::Continue
+            }
+            KeyCode::Down => {
+                if self.projects.is_empty() {
+                    return EventResult::Continue;
+                }
+                self.selected_index = (self.selected_index + 1) % self.projects.len();
+                EventResult::Continue
+            }
+            _ => EventResult::Continue,
+        }
     }
 }

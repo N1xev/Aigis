@@ -10,9 +10,10 @@ use crate::app::App;
 
 /// Render the application UI into the given frame.
 pub fn render(app: &App, frame: &mut Frame) {
-    let [header_area, main_area] = Layout::vertical([
+    let [header_area, main_area, status_area] = Layout::vertical([
         Constraint::Length(1),
         Constraint::Fill(1),
+        Constraint::Length(1),
     ])
     .areas(frame.area());
 
@@ -78,4 +79,10 @@ pub fn render(app: &App, frame: &mut Frame) {
         list_state.select(Some(app.selected_index));
         frame.render_stateful_widget(list_widget, main_area, &mut list_state);
     }
+
+    // ── Status bar ──────────────────────────────────────────────
+    let status_text = " [o] open  [s] shell  [t] tests  [l] lazygit  [q] quit ";
+    let status = Paragraph::new(status_text)
+        .style(Style::new().bg(Color::DarkGray).fg(Color::White));
+    frame.render_widget(status, status_area);
 }
