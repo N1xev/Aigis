@@ -2,6 +2,7 @@ use std::sync::mpsc;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 
+use crate::activity::CommitEvent;
 use crate::github::GitHubInfo;
 use crate::project::{discover_projects, Project};
 
@@ -11,6 +12,7 @@ pub enum AppMode {
     Search,
     Detail,
     Help,
+    Activity,
 }
 
 pub enum EventResult {
@@ -35,6 +37,7 @@ pub struct App {
     pub github_rx: mpsc::Receiver<(usize, Option<GitHubInfo>)>,
     pub github_completed: Vec<bool>,
     pub github_pending: usize,
+    pub activity_events: Vec<CommitEvent>,
 }
 
 impl App {
@@ -56,6 +59,8 @@ impl App {
             });
         }
 
+        let activity_events = crate::activity::get_recent_commits(&projects, 10);
+
         Self {
             mode: AppMode::Browse,
             selected_index: 0,
@@ -65,6 +70,7 @@ impl App {
             github_rx,
             github_completed: vec![false; project_count],
             github_pending: project_count,
+            activity_events,
         }
     }
 
@@ -83,6 +89,7 @@ impl App {
 
         match self.mode {
             AppMode::Search => self.handle_search_key(key),
+            AppMode::Activity => self.handle_activity_key(key),
             _ => self.handle_browse_key(key),
         }
     }
@@ -139,8 +146,23 @@ impl App {
         }
     }
 
+    fn handle_activity_key(&mut self, key: KeyEvent) -> EventResult {
+        match key.code {
+            KeyCode::Tab | KeyCode::Esc => {
+                self.mode = AppMode::Browse;
+                EventResult::Continue
+            }
+            KeyCode::Char('q') => EventResult::Quit,
+            _ => EventResult::Continue,
+        }
+    }
+
     fn handle_browse_key(&mut self, key: KeyEvent) -> EventResult {
         match key.code {
+            KeyCode::Tab => {
+                self.mode = AppMode::Activity;
+                EventResult::Continue
+            }
             KeyCode::Char('q') => EventResult::Quit,
             KeyCode::Char('/') => {
                 self.mode = AppMode::Search;

@@ -9,6 +9,7 @@ use crossterm::{
 use ratatui::{backend::CrosstermBackend, Terminal};
 
 mod actions;
+mod activity;
 mod app;
 mod git;
 mod github;

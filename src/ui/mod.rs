@@ -8,6 +8,7 @@ use ratatui::{
 
 use crate::app::App;
 
+mod activity_pane;
 mod detail_pane;
 
 /// Render the application UI into the given frame.
@@ -51,11 +52,18 @@ pub fn render(app: &App, frame: &mut Frame) {
     }
 
     // ── Main content ────────────────────────────────────────────
-    if app.filtered_indices.is_empty() {
-        render_empty(app, main_area, frame);
-    } else {
-        render_project_list(app, main_area, frame);
-        render_detail_pane(app, main_area, frame);
+    match app.mode {
+        crate::app::AppMode::Activity => {
+            activity_pane::render_activity(app, main_area, frame);
+        }
+        _ => {
+            if app.filtered_indices.is_empty() {
+                render_empty(app, main_area, frame);
+            } else {
+                render_project_list(app, main_area, frame);
+                render_detail_pane(app, main_area, frame);
+            }
+        }
     }
 
     // ── Status bar ──────────────────────────────────────────────
@@ -178,11 +186,14 @@ fn render_detail_pane(app: &App, area: Rect, frame: &mut Frame) {
 
 // ── Status bar ───────────────────────────────────────────────
 
-fn render_status(_app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
-    let status_text = if has_search {
+fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
+    let is_activity = matches!(app.mode, crate::app::AppMode::Activity);
+    let status_text = if is_activity {
+        " [Tab] back to projects  [q] quit "
+    } else if has_search {
         " [/] type to filter  [Esc] cancel  [Enter] confirm "
     } else {
-        " [/] search  [o] open  [s] shell  [t] tests  [l] lazygit  [q] quit "
+        " [/] search  [o] open  [s] shell  [t] tests  [l] lazygit  [Tab] activity  [q] quit "
     };
     let status = Paragraph::new(status_text)
         .style(Style::new().bg(Color::DarkGray).fg(Color::White));
