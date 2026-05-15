@@ -2,7 +2,7 @@ use ratatui::{
     layout::{Alignment, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph},
+    widgets::{Block, Clear, Paragraph},
     Frame,
 };
 
@@ -95,18 +95,15 @@ pub fn render_help(app: &App, frame: &mut Frame) {
         Style::new().fg(Color::DarkGray),
     )));
     lines.push(Line::from(Span::styled(
-        " Press Esc or q to close",
-        Style::new()
-            .fg(Color::White)
-            .add_modifier(Modifier::BOLD),
+        " Esc/q to close",
+        Style::new().fg(Color::DarkGray),
     )));
 
     let paragraph = Paragraph::new(lines)
         .block(
-            Block::default()
-                .borders(Borders::ALL)
+            Block::bordered()
                 .title(" Help ")
-                .style(Style::new().bg(Color::Black).fg(Color::White)),
+                .style(Style::new().fg(Color::White)),
         )
         .alignment(Alignment::Left);
     frame.render_widget(paragraph, overlay);

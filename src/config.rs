@@ -56,6 +56,8 @@ pub struct Theme {
     pub accent: String,
     #[serde(default = "default_color")]
     pub highlight: String,
+    #[serde(default = "default_background")]
+    pub background: String,
 }
 
 /// Runtime settings (toggles, theme selection).
@@ -69,6 +71,12 @@ pub struct AppSettings {
     pub tmux_enabled: bool,
     #[serde(default = "default_theme_preset")]
     pub theme_preset: String,
+    #[serde(default = "default_show_hidden")]
+    pub show_hidden: bool,
+    #[serde(default = "default_scan_depth")]
+    pub scan_depth: u64,
+    #[serde(default = "default_sort_by")]
+    pub sort_by: String,
 }
 
 /// GitHub integration configuration.
@@ -119,6 +127,7 @@ impl Default for Theme {
             header: default_header_color(),
             accent: default_accent_color(),
             highlight: default_color(),
+            background: default_background(),
         }
     }
 }
@@ -130,6 +139,9 @@ impl Default for AppSettings {
             docker_enabled: default_true(),
             tmux_enabled: default_true(),
             theme_preset: default_theme_preset(),
+            show_hidden: default_show_hidden(),
+            scan_depth: default_scan_depth(),
+            sort_by: default_sort_by(),
         }
     }
 }
@@ -172,6 +184,11 @@ impl Theme {
         color_from_string(&self.highlight)
     }
 
+    /// Background colour for the UI.
+    pub fn bg_color(&self) -> Color {
+        color_from_string(&self.background)
+    }
+
     /// Apply a named preset to this theme.
     pub fn preset(name: &str) -> Self {
         match name {
@@ -182,6 +199,7 @@ impl Theme {
                 header: "cyan".into(),
                 accent: "cyan".into(),
                 highlight: "green".into(),
+                background: "black".into(),
             },
             "light" => Self {
                 clean_branch: "green".into(),
@@ -190,6 +208,7 @@ impl Theme {
                 header: "blue".into(),
                 accent: "blue".into(),
                 highlight: "blue".into(),
+                background: "white".into(),
             },
             "monochrome" => Self {
                 clean_branch: "white".into(),
@@ -198,18 +217,138 @@ impl Theme {
                 header: "white".into(),
                 accent: "white".into(),
                 highlight: "white".into(),
+                background: "black".into(),
+            },
+            "rose-pine" => Self {
+                clean_branch: "#9ccfd8".into(),
+                dirty_branch: "#f6c177".into(),
+                untracked_branch: "#eb6f92".into(),
+                header: "#c4a7e7".into(),
+                accent: "#ebbcba".into(),
+                highlight: "#9ccfd8".into(),
+                background: "#191724".into(),
+            },
+            "rose-pine-moon" => Self {
+                clean_branch: "#9ccfd8".into(),
+                dirty_branch: "#f6c177".into(),
+                untracked_branch: "#eb6f92".into(),
+                header: "#c4a7e7".into(),
+                accent: "#ea9a97".into(),
+                highlight: "#3e8fb0".into(),
+                background: "#232136".into(),
+            },
+            "catppuccin-mocha" => Self {
+                clean_branch: "#a6e3a1".into(),
+                dirty_branch: "#f9e2af".into(),
+                untracked_branch: "#f38ba8".into(),
+                header: "#89b4fa".into(),
+                accent: "#cba6f7".into(),
+                highlight: "#89dceb".into(),
+                background: "#1e1e2e".into(),
+            },
+            "catppuccin-latte" => Self {
+                clean_branch: "#40a02b".into(),
+                dirty_branch: "#df8e1d".into(),
+                untracked_branch: "#d20f39".into(),
+                header: "#1e66f5".into(),
+                accent: "#8839ef".into(),
+                highlight: "#04a5e5".into(),
+                background: "#eff1f5".into(),
+            },
+            "tokyo-night" => Self {
+                clean_branch: "#9ece6a".into(),
+                dirty_branch: "#e0af68".into(),
+                untracked_branch: "#f7768e".into(),
+                header: "#7aa2f7".into(),
+                accent: "#bb9af7".into(),
+                highlight: "#73daca".into(),
+                background: "#1a1b26".into(),
+            },
+            "tokyo-night-storm" => Self {
+                clean_branch: "#9ece6a".into(),
+                dirty_branch: "#e0af68".into(),
+                untracked_branch: "#f7768e".into(),
+                header: "#7aa2f7".into(),
+                accent: "#bb9af7".into(),
+                highlight: "#73daca".into(),
+                background: "#24283b".into(),
+            },
+            "dracula" => Self {
+                clean_branch: "#50fa7b".into(),
+                dirty_branch: "#f1fa8c".into(),
+                untracked_branch: "#ff5555".into(),
+                header: "#bd93f9".into(),
+                accent: "#ff79c6".into(),
+                highlight: "#8be9fd".into(),
+                background: "#282a36".into(),
+            },
+            "nord" => Self {
+                clean_branch: "#a3be8c".into(),
+                dirty_branch: "#ebcb8b".into(),
+                untracked_branch: "#bf616a".into(),
+                header: "#81a1c1".into(),
+                accent: "#b48ead".into(),
+                highlight: "#88c0d0".into(),
+                background: "#2e3440".into(),
+            },
+            "solarized-dark" => Self {
+                clean_branch: "#859900".into(),
+                dirty_branch: "#b58900".into(),
+                untracked_branch: "#dc322f".into(),
+                header: "#268bd2".into(),
+                accent: "#d33682".into(),
+                highlight: "#2aa198".into(),
+                background: "#002b36".into(),
+            },
+            "gruvbox-dark" => Self {
+                clean_branch: "#b8bb26".into(),
+                dirty_branch: "#fabd2f".into(),
+                untracked_branch: "#fb4934".into(),
+                header: "#83a598".into(),
+                accent: "#d3869b".into(),
+                highlight: "#8ec07c".into(),
+                background: "#282828".into(),
+            },
+            "one-dark" => Self {
+                clean_branch: "#98c379".into(),
+                dirty_branch: "#e5c07b".into(),
+                untracked_branch: "#e06c75".into(),
+                header: "#61afef".into(),
+                accent: "#c678dd".into(),
+                highlight: "#56b6c2".into(),
+                background: "#282c34".into(),
+            },
+            "everforest" => Self {
+                clean_branch: "#a7c080".into(),
+                dirty_branch: "#dbbc7f".into(),
+                untracked_branch: "#e67e80".into(),
+                header: "#7fbbb3".into(),
+                accent: "#d699b6".into(),
+                highlight: "#83c092".into(),
+                background: "#2d353b".into(),
             },
             _ => Self::default(),
         }
     }
 }
 
-/// Parse a colour name into a `ratatui::style::Color`.
+/// Parse a colour name or hex string into a `ratatui::style::Color`.
 ///
-/// Supports common colour names. Returns `Color::Green` for unknown values.
+/// Supports common colour names and hex colours like `"#ebbcba"`.
+/// Returns `Color::Green` for unknown values.
 pub fn color_from_string(s: &str) -> Color {
-    match s.to_lowercase().trim() {
+    let s = s.trim();
+    // Hex colour support: "#rrggbb"
+    if s.starts_with('#') && s.len() == 7
+        && let Ok(r) = u8::from_str_radix(&s[1..3], 16)
+        && let Ok(g) = u8::from_str_radix(&s[3..5], 16)
+        && let Ok(b) = u8::from_str_radix(&s[5..7], 16)
+    {
+        return Color::Rgb(r, g, b);
+    }
+    match s.to_lowercase().as_str() {
         "red" => Color::Red,
+        "reset" => Color::Reset,
         "green" => Color::Green,
         "yellow" => Color::Yellow,
         "blue" => Color::Blue,
@@ -229,6 +368,25 @@ pub fn color_from_string(s: &str) -> Color {
 }
 
 // ── Config loading ──────────────────────────────────────────────
+
+/// All available theme presets for cycling in settings.
+pub const THEME_PRESETS: &[&str] = &[
+    "dark-cyan",
+    "light",
+    "monochrome",
+    "rose-pine",
+    "rose-pine-moon",
+    "catppuccin-mocha",
+    "catppuccin-latte",
+    "tokyo-night",
+    "tokyo-night-storm",
+    "dracula",
+    "nord",
+    "solarized-dark",
+    "gruvbox-dark",
+    "one-dark",
+    "everforest",
+];
 
 /// Save configuration to the default path (`~/.config/aigis/config.toml`).
 pub fn save_config(config: &Config) -> std::io::Result<()> {
@@ -332,9 +490,21 @@ fn default_header_color() -> String {
 fn default_accent_color() -> String {
     "cyan".to_string()
 }
+fn default_background() -> String {
+    "black".to_string()
+}
 fn default_true() -> bool {
     true
 }
 fn default_pr_limit() -> usize {
     10
+}
+fn default_show_hidden() -> bool {
+    false
+}
+fn default_scan_depth() -> u64 {
+    3
+}
+fn default_sort_by() -> String {
+    "modified".to_string()
 }

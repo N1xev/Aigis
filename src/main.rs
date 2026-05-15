@@ -8,7 +8,7 @@ use crossterm::{
     event::{
         DisableMouseCapture, EnableMouseCapture, MouseButton, MouseEventKind,
     },
-    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
+    terminal::{disable_raw_mode, enable_raw_mode, size, EnterAlternateScreen, LeaveAlternateScreen},
     ExecutableCommand,
 };
 use ratatui::{backend::CrosstermBackend, Terminal};
@@ -196,13 +196,70 @@ fn run(
                     if mouse_event.kind
                         == MouseEventKind::Down(MouseButton::Left)
                     {
-                        // Skip mouse in overlay modes
-                        if matches!(app.mode, app::AppMode::Help)
-                            || matches!(app.mode, app::AppMode::GitLog)
-                            || matches!(app.mode, app::AppMode::Settings)
-                        {
+                        let (term_w, term_h) =
+                            size().unwrap_or((80, 24));
+                        let area_w = term_w;
+                        let area_h = term_h;
+                        let row = mouse_event.row;
+                        let col = mouse_event.column;
+
+                        // ── Help overlay: click closes ────────
+                        if matches!(app.mode, app::AppMode::Help) {
+                            app.mode = app::AppMode::Browse;
                             continue;
                         }
+
+                        // ── Git log overlay: click closes ─────
+                        if matches!(app.mode, app::AppMode::GitLog) {
+                            app.mode = app::AppMode::Browse;
+                            continue;
+                        }
+
+                        // ── Settings overlay: click to select / toggle ─
+                        if matches!(app.mode, app::AppMode::Settings) {
+                            // Approximate row mapping based on content layout
+                            // Row 0=title, 1=blank, 2-4=toggles, 5=blank,
+                            // 6=scan_depth, 7=sort_by, 8=theme, 9=blank, 10=footer
+                            let overlay_h =
+                                (area_h as f32 * 0.6) as u16;
+                            let overlay_y =
+                                (area_h.saturating_sub(overlay_h)) / 2;
+                            let content_row =
+                                row.saturating_sub(overlay_y + 1);
+                            let item = match content_row {
+                                2 => Some(0),
+                                3 => Some(1),
+                                4 => Some(2),
+                                6 => Some(3),
+                                7 => Some(4),
+                                8 => Some(5),
+                                _ => None,
+                            };
+                            if let Some(item_idx) = item {
+                                app.settings_selection = item_idx;
+                                // Toggle if on a toggle row
+                                if item_idx < 3 {
+                                    match item_idx {
+                                        0 => {
+                                            app.github_enabled =
+                                                !app.github_enabled
+                                        }
+                                        1 => {
+                                            app.docker_enabled =
+                                                !app.docker_enabled
+                                        }
+                                        2 => {
+                                            app.tmux_enabled =
+                                                !app.tmux_enabled
+                                        }
+                                        _ => {}
+                                    }
+                                }
+                            }
+                            continue;
+                        }
+
+                        // ── Browse/Search: click project list ─
                         let list_start_y =
                             if matches!(app.mode, app::AppMode::Search)
                             {
@@ -210,10 +267,32 @@ fn run(
                             } else {
                                 1
                             };
+
+                        // Status bar row: click to toggle activity/settings
+                        let status_row = area_h.saturating_sub(1);
+                        if row == status_row {
+                            // Rough char-based click detection
+                            if (2..=10).contains(&col) {
+                                // "[/]" search already handled by
+                                // keyboard
+                            } else if col >= area_w.saturating_sub(6)
+                                && col <= area_w.saturating_sub(4)
+                            {
+                                // "[S]" click
+                                app.settings_selection = 0;
+                                app.mode = app::AppMode::Settings;
+                                continue;
+                            } else if col >= area_w.saturating_sub(12)
+                                && col <= area_w.saturating_sub(10)
+                            {
+                                // "[?]" click (varies by width)
+                                app.mode = app::AppMode::Help;
+                                continue;
+                            }
+                        }
+
                         let click_index =
-                            (mouse_event.row.saturating_sub(
-                                list_start_y,
-                            )) as usize;
+                            (row.saturating_sub(list_start_y)) as usize;
                         if click_index
                             < app.filtered_indices.len()
                         {

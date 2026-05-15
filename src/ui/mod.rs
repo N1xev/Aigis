@@ -2,7 +2,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, List, ListItem, Paragraph},
+    widgets::{Block, Clear, List, ListItem, Paragraph},
     Frame,
 };
 
@@ -16,6 +16,12 @@ mod settings_pane;
 
 /// Render the application UI into the given frame.
 pub fn render(app: &App, frame: &mut Frame) {
+    // ── Background fill ─────────────────────────────────────────
+    // Opaque background using theme colour before any other widgets.
+    let bg_style = Style::new().bg(app.config.theme.bg_color());
+    frame.render_widget(Clear, frame.area());
+    frame.render_widget(Paragraph::new("").style(bg_style), frame.area());
+
     let has_search = matches!(app.mode, crate::app::AppMode::Search);
 
     let constraints = if has_search {
@@ -79,7 +85,15 @@ pub fn render(app: &App, frame: &mut Frame) {
 
     // ── Git log overlay ──────────────────────────────────────
     if matches!(app.mode, crate::app::AppMode::GitLog) {
-        git_log_pane::render_git_log(&app.git_log_lines, app.git_log_scroll, frame);
+        git_log_pane::render_git_log(
+            app.git_branch.as_deref(),
+            &app.git_staged,
+            &app.git_unstaged,
+            &app.git_untracked,
+            &app.git_log_lines,
+            app.git_log_scroll,
+            frame,
+        );
     }
 
     // ── Settings overlay ─────────────────────────────────────
@@ -146,7 +160,9 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
         .iter()
         .map(|&i| {
             let p = &app.projects[i];
-            let name_span = Span::raw(&p.name);
+            let indent = "  ".repeat(p.depth.saturating_sub(1));
+            let display_name = format!("{}{}", indent, p.display_path);
+            let name_span = Span::raw(display_name.clone());
             let branch_span = match &p.git_status {
                 Some(gs) => {
                     let color = app.config.theme.branch_color(gs.untracked > 0, gs.dirty);

@@ -1,17 +1,26 @@
 use ratatui::{
     layout::Rect,
-    style::{Color, Style},
+    style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Clear, Paragraph},
     Frame,
 };
 
-/// Render a centered git-log overlay (80% x 60%) with scroll support.
-pub fn render_git_log(lines: &[String], scroll: usize, frame: &mut Frame) {
+/// Render a centered git-log overlay (80% x 70%) with rich git info.
+#[allow(clippy::too_many_arguments)]
+pub fn render_git_log(
+    branch: Option<&str>,
+    staged: &[String],
+    unstaged: &[String],
+    untracked: &[String],
+    log_lines: &[String],
+    scroll: usize,
+    frame: &mut Frame,
+) {
     let area = frame.area();
 
     let overlay_w = (area.width as f32 * 0.8) as u16;
-    let overlay_h = (area.height as f32 * 0.6) as u16;
+    let overlay_h = (area.height as f32 * 0.7) as u16;
     let overlay = Rect {
         x: (area.width.saturating_sub(overlay_w)) / 2,
         y: (area.height.saturating_sub(overlay_h)) / 2,
@@ -21,42 +30,151 @@ pub fn render_git_log(lines: &[String], scroll: usize, frame: &mut Frame) {
 
     frame.render_widget(Clear, overlay);
 
-    let inner_height = (overlay_h.saturating_sub(2)) as usize;
-    let visible: Vec<&String> = lines.iter().skip(scroll).take(inner_height).collect();
+    let inner_h = (overlay_h.saturating_sub(2)) as usize;
 
-    let mut text_lines: Vec<Line> = Vec::new();
-    for s in &visible {
-        if let Some((hash, rest)) = s.split_once(' ') {
-            text_lines.push(Line::from(vec![
-                Span::styled(format!("{} ", hash), Style::new().fg(Color::Yellow)),
+    let mut lines: Vec<Line> = Vec::new();
+
+    // Section 1: Branch info
+    if let Some(b) = branch {
+        lines.push(Line::from(Span::styled(
+            format!(" Branch: {b}"),
+            Style::new()
+                .fg(Color::Cyan)
+                .add_modifier(Modifier::BOLD),
+        )));
+        lines.push(Line::from(""));
+    }
+
+    // Section 2: Staged files (green)
+    if !staged.is_empty() {
+        lines.push(Line::from(Span::styled(
+            format!(" Staged ({}):", staged.len()),
+            Style::new()
+                .fg(Color::Green)
+                .add_modifier(Modifier::BOLD),
+        )));
+        for f in staged.iter().take(10) {
+            lines.push(Line::from(Span::styled(
+                format!("   {f}"),
+                Style::new().fg(Color::Green),
+            )));
+        }
+        if staged.len() > 10 {
+            lines.push(Line::from(Span::styled(
+                format!("   ... and {} more", staged.len() - 10),
+                Style::new().fg(Color::DarkGray),
+            )));
+        }
+        lines.push(Line::from(""));
+    }
+
+    // Section 3: Unstaged files (yellow)
+    if !unstaged.is_empty() {
+        lines.push(Line::from(Span::styled(
+            format!(" Unstaged ({}):", unstaged.len()),
+            Style::new()
+                .fg(Color::Yellow)
+                .add_modifier(Modifier::BOLD),
+        )));
+        for f in unstaged.iter().take(10) {
+            lines.push(Line::from(Span::styled(
+                format!("   {f}"),
+                Style::new().fg(Color::Yellow),
+            )));
+        }
+        if unstaged.len() > 10 {
+            lines.push(Line::from(Span::styled(
+                format!("   ... and {} more", unstaged.len() - 10),
+                Style::new().fg(Color::DarkGray),
+            )));
+        }
+        lines.push(Line::from(""));
+    }
+
+    // Section 4: Untracked files (red)
+    if !untracked.is_empty() {
+        lines.push(Line::from(Span::styled(
+            format!(" Untracked ({}):", untracked.len()),
+            Style::new()
+                .fg(Color::Red)
+                .add_modifier(Modifier::BOLD),
+        )));
+        for f in untracked.iter().take(10) {
+            lines.push(Line::from(Span::styled(
+                format!("   {f}"),
+                Style::new().fg(Color::Red),
+            )));
+        }
+        if untracked.len() > 10 {
+            lines.push(Line::from(Span::styled(
+                format!("   ... and {} more", untracked.len() - 10),
+                Style::new().fg(Color::DarkGray),
+            )));
+        }
+        lines.push(Line::from(""));
+    }
+
+    // Section 5: Commit log
+    lines.push(Line::from(Span::styled(
+        " Commits:",
+        Style::new()
+            .fg(Color::White)
+            .add_modifier(Modifier::BOLD),
+    )));
+
+    // How many lines remain for commits
+    let header_lines = lines.len();
+    let commit_avail = inner_h.saturating_sub(header_lines).saturating_sub(2);
+    let visible: Vec<&String> = log_lines
+        .iter()
+        .skip(scroll)
+        .take(commit_avail)
+        .collect();
+
+    for line_str in &visible {
+        if let Some((hash, rest)) = line_str.split_once('|') {
+            lines.push(Line::from(vec![
+                Span::styled(
+                    format!(" {} ", hash),
+                    Style::new().fg(Color::Yellow),
+                ),
                 Span::styled(rest.to_string(), Style::new().fg(Color::White)),
             ]));
         } else {
-            text_lines.push(Line::from(Span::raw(*s)));
+            lines.push(Line::from(Span::raw(format!("  {line_str}"))));
         }
     }
 
-    if lines.len() > inner_height {
-        let pct = if lines.len() > 1 {
-            (scroll as f64 / (lines.len().saturating_sub(inner_height)) as f64 * 100.0) as usize
+    // Scroll indicator
+    if log_lines.len() > commit_avail {
+        let pct = if log_lines.len() > 1 {
+            (scroll as f64
+                / (log_lines.len().saturating_sub(commit_avail)) as f64
+                * 100.0) as usize
         } else {
             0
         };
-        text_lines.push(Line::from(Span::styled(
+        lines.push(Line::from(Span::styled(
             format!(
                 "  Lines {}-{} of {} ({}%)",
                 scroll + 1,
-                (scroll + inner_height).min(lines.len()),
-                lines.len(),
+                (scroll + commit_avail).min(log_lines.len()),
+                log_lines.len(),
                 pct.min(100),
             ),
             Style::new().fg(Color::DarkGray),
         )));
     }
 
-    let paragraph = Paragraph::new(text_lines).block(
+    // Footer hint
+    lines.push(Line::from(Span::styled(
+        " Esc/q to close",
+        Style::new().fg(Color::DarkGray),
+    )));
+
+    let paragraph = Paragraph::new(lines).block(
         Block::bordered()
-            .title(" Git Log ")
+            .title(" Git Status ")
             .style(Style::new().fg(Color::White)),
     );
     frame.render_widget(paragraph, overlay);

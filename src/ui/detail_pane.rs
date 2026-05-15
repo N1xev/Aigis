@@ -39,7 +39,7 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     let name_line = Line::from(vec![
         Span::styled("Name: ", Style::new().fg(Color::DarkGray)),
         Span::styled(
-            &project.name,
+            &project.display_path,
             Style::new()
                 .fg(app.config.theme.accent_color())
                 .add_modifier(Modifier::BOLD),

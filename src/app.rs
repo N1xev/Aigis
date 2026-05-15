@@ -54,6 +54,10 @@ pub struct App {
     pub tmux_sessions: Vec<TmuxSession>,
     pub git_log_lines: Vec<String>,
     pub git_log_scroll: usize,
+    pub git_branch: Option<String>,
+    pub git_staged: Vec<String>,
+    pub git_unstaged: Vec<String>,
+    pub git_untracked: Vec<String>,
     pub settings_selection: usize,
     pub github_enabled: bool,
     pub docker_enabled: bool,
@@ -66,7 +70,12 @@ impl App {
             config.theme = crate::config::Theme::preset(&config.settings.theme_preset);
         }
 
-        let mut projects = discover_projects(&config.project_dirs);
+        let max_depth = if config.settings.scan_depth > 0 {
+            config.settings.scan_depth
+        } else {
+            3
+        };
+        let mut projects = discover_projects(&config.project_dirs, max_depth);
         for project in &mut projects {
             project.git_status = crate::git::get_git_status(&project.path);
         }
@@ -117,6 +126,10 @@ impl App {
             tmux_sessions,
             git_log_lines: Vec::new(),
             git_log_scroll: 0,
+            git_branch: None,
+            git_staged: Vec::new(),
+            git_unstaged: Vec::new(),
+            git_untracked: Vec::new(),
             settings_selection: 0,
             github_enabled: gi,
             docker_enabled: di,
@@ -166,7 +179,10 @@ impl App {
                 .projects
                 .iter()
                 .enumerate()
-                .filter(|(_, p)| p.name.to_lowercase().contains(&query))
+                .filter(|(_, p)| {
+                    p.name.to_lowercase().contains(&query)
+                        || p.display_path.to_lowercase().contains(&query)
+                })
                 .map(|(i, _)| i)
                 .collect();
         }
@@ -247,16 +263,20 @@ impl App {
     }
 
     fn handle_settings_key(&mut self, key: KeyEvent) -> EventResult {
+        const SETTINGS_COUNT: usize = 6;
+        const SORT_OPTIONS: &[&str] = &["modified", "name", "branch"];
+
         match key.code {
             KeyCode::Up => {
-                self.settings_selection = self.settings_selection.saturating_sub(1);
-                if self.settings_selection == usize::MAX {
-                    self.settings_selection = 3;
-                }
+                self.settings_selection = if self.settings_selection == 0 {
+                    SETTINGS_COUNT - 1
+                } else {
+                    self.settings_selection - 1
+                };
                 EventResult::Continue
             }
             KeyCode::Down => {
-                self.settings_selection = (self.settings_selection + 1) % 4;
+                self.settings_selection = (self.settings_selection + 1) % SETTINGS_COUNT;
                 EventResult::Continue
             }
             KeyCode::Enter | KeyCode::Char(' ') => {
@@ -269,28 +289,65 @@ impl App {
                 EventResult::Continue
             }
             KeyCode::Right => {
-                if self.settings_selection == 3 {
-                    let next = match self.config.settings.theme_preset.as_str() {
-                        "dark-cyan" => "light",
-                        "light" => "monochrome",
-                        "monochrome" => "dark-cyan",
-                        _ => "dark-cyan",
-                    };
-                    self.config.settings.theme_preset = next.to_string();
-                    self.config.theme = crate::config::Theme::preset(next);
+                match self.settings_selection {
+                    3 => {
+                        // Scan depth: 1..=5
+                        let current = self.config.settings.scan_depth.clamp(1, 5);
+                        let next = if current >= 5 { 1 } else { current + 1 };
+                        self.config.settings.scan_depth = next;
+                    }
+                    4 => {
+                        // Sort by: cycle forward
+                        let current = self.config.settings.sort_by.as_str();
+                        let pos = SORT_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
+                        let next = SORT_OPTIONS[(pos + 1) % SORT_OPTIONS.len()];
+                        self.config.settings.sort_by = next.to_string();
+                    }
+                    5 => {
+                        // Theme: cycle forward
+                        let current = self.config.settings.theme_preset.as_str();
+                        let pos = crate::config::THEME_PRESETS
+                            .iter()
+                            .position(|&s| s == current)
+                            .unwrap_or(0);
+                        let next = crate::config::THEME_PRESETS
+                            [(pos + 1) % crate::config::THEME_PRESETS.len()];
+                        self.config.settings.theme_preset = next.to_string();
+                        self.config.theme = crate::config::Theme::preset(next);
+                    }
+                    _ => {}
                 }
                 EventResult::Continue
             }
             KeyCode::Left => {
-                if self.settings_selection == 3 {
-                    let prev = match self.config.settings.theme_preset.as_str() {
-                        "dark-cyan" => "monochrome",
-                        "light" => "dark-cyan",
-                        "monochrome" => "light",
-                        _ => "dark-cyan",
-                    };
-                    self.config.settings.theme_preset = prev.to_string();
-                    self.config.theme = crate::config::Theme::preset(prev);
+                match self.settings_selection {
+                    3 => {
+                        // Scan depth: 1..=5
+                        let current = self.config.settings.scan_depth.clamp(1, 5);
+                        let prev = if current <= 1 { 5 } else { current - 1 };
+                        self.config.settings.scan_depth = prev;
+                    }
+                    4 => {
+                        // Sort by: cycle backward
+                        let current = self.config.settings.sort_by.as_str();
+                        let pos = SORT_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
+                        let prev = if pos == 0 { SORT_OPTIONS.len() - 1 } else { pos - 1 };
+                        self.config.settings.sort_by = SORT_OPTIONS[prev].to_string();
+                    }
+                    5 => {
+                        // Theme: cycle backward
+                        let current = self.config.settings.theme_preset.as_str();
+                        let pos = crate::config::THEME_PRESETS
+                            .iter()
+                            .position(|&s| s == current)
+                            .unwrap_or(0);
+                        let len = crate::config::THEME_PRESETS.len();
+                        let prev = if pos == 0 { len - 1 } else { pos - 1 };
+                        let prev_name = crate::config::THEME_PRESETS[prev];
+                        self.config.settings.theme_preset = prev_name.to_string();
+                        self.config.theme = crate::config::Theme::preset(prev_name);
+                    }
+                    _ => {}
                 }
                 EventResult::Continue
             }
@@ -378,7 +435,11 @@ impl App {
                 }
                 let real_index = self.filtered_indices[self.selected_index];
                 let path = self.projects[real_index].path.clone();
-                self.git_log_lines = crate::actions::get_git_log(&path, 30);
+                self.git_branch = crate::actions::get_git_branch(&path);
+                self.git_staged = crate::actions::get_staged_files(&path);
+                self.git_unstaged = crate::actions::get_unstaged_files(&path);
+                self.git_untracked = crate::actions::get_untracked_files(&path);
+                self.git_log_lines = crate::actions::get_git_log_lines(&path, 30);
                 self.git_log_scroll = 0;
                 self.mode = AppMode::GitLog;
                 EventResult::Continue
