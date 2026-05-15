@@ -7,6 +7,6 @@
   "plan_name": "aigis-dev-hub",
   "agent": "atlas",
   "current_phase": 1,
-  "completed_phases": [0],
+  "completed_phases": [0, 1],
   "progress": "1/11 phases complete"
 }

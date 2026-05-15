@@ -22,7 +22,10 @@ pub struct App {
 impl App {
     /// Create a new `App` in `Browse` mode.
     pub fn new() -> Self {
-        let projects = discover_projects();
+        let mut projects = discover_projects();
+        for project in &mut projects {
+            project.git_status = crate::git::get_git_status(&project.path);
+        }
         Self {
             mode: AppMode::Browse,
             selected_index: 0,

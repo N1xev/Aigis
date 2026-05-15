@@ -1,6 +1,7 @@
 use ratatui::{
     layout::{Alignment, Constraint, Layout},
     style::{Color, Modifier, Style},
+    text::{Line, Span},
     widgets::{Block, List, ListItem, Paragraph},
     Frame,
 };
@@ -41,7 +42,23 @@ pub fn render(app: &App, frame: &mut Frame) {
         let items: Vec<ListItem> = app
             .projects
             .iter()
-            .map(|p| ListItem::new(p.name.as_str()))
+            .map(|p| {
+                let name_span = Span::raw(&p.name);
+                let branch_span = match &p.git_status {
+                    Some(gs) => {
+                        let color = if gs.untracked > 0 {
+                            Color::Red
+                        } else if gs.dirty {
+                            Color::Yellow
+                        } else {
+                            Color::Green
+                        };
+                        Span::styled(format!("  {}", gs.branch), Style::new().fg(color))
+                    }
+                    None => Span::styled("  ?", Style::new().fg(Color::DarkGray)),
+                };
+                ListItem::new(Line::from(vec![name_span, branch_span]))
+            })
             .collect();
 
         let list = Block::bordered()

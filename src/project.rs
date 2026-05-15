@@ -1,13 +1,15 @@
 use std::path::PathBuf;
 use std::time::SystemTime;
 
+use crate::git::GitStatus;
+
 /// A discovered git repository project.
 #[derive(Debug, Clone)]
 pub struct Project {
     pub name: String,
-    #[allow(dead_code)]
     pub path: PathBuf,
     pub last_modified: SystemTime,
+    pub git_status: Option<GitStatus>,
 }
 
 /// Discover git repositories in standard project directories.
@@ -67,6 +69,7 @@ pub fn discover_projects() -> Vec<Project> {
                 name,
                 path: entry_path,
                 last_modified,
+                git_status: None,
             });
         }
     }
