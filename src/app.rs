@@ -1,8 +1,10 @@
+use std::sync::mpsc;
+
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
 
+use crate::github::GitHubInfo;
 use crate::project::{discover_projects, Project};
 
-/// The operational mode of the application.
 #[allow(dead_code)]
 pub enum AppMode {
     Browse,
@@ -11,14 +13,12 @@ pub enum AppMode {
     Help,
 }
 
-/// Result of handling a key event.
 pub enum EventResult {
     Quit,
     Continue,
     Action(Action),
 }
 
-/// An action to perform on the selected project.
 pub enum Action {
     OpenEditor,
     OpenShell,
@@ -26,37 +26,56 @@ pub enum Action {
     OpenGitTool,
 }
 
-/// The main application state.
 pub struct App {
     pub mode: AppMode,
     pub projects: Vec<Project>,
     pub selected_index: usize,
     pub search_query: String,
-    /// Indices into `projects` that match the current search query.
-    /// When no filter is active this contains all indices.
     pub filtered_indices: Vec<usize>,
+    pub github_rx: mpsc::Receiver<(usize, Option<GitHubInfo>)>,
+    pub github_completed: Vec<bool>,
+    pub github_pending: usize,
 }
 
 impl App {
-    /// Create a new `App` in `Browse` mode.
     pub fn new() -> Self {
         let mut projects = discover_projects();
         for project in &mut projects {
             project.git_status = crate::git::get_git_status(&project.path);
         }
+
         let project_count = projects.len();
+        let (github_tx, github_rx) = mpsc::channel();
+
+        for (i, project) in projects.iter().enumerate() {
+            let tx = github_tx.clone();
+            let path = project.path.clone();
+            std::thread::spawn(move || {
+                let info = crate::github::fetch_github_info(&path);
+                let _ = tx.send((i, info));
+            });
+        }
+
         Self {
             mode: AppMode::Browse,
             selected_index: 0,
             search_query: String::new(),
             filtered_indices: (0..project_count).collect(),
             projects,
+            github_rx,
+            github_completed: vec![false; project_count],
+            github_pending: project_count,
         }
     }
 
-    /// Handle a key event.
-    ///
-    /// Returns an `EventResult` indicating what should happen next.
+    pub fn poll_github(&mut self) {
+        while let Ok((index, info)) = self.github_rx.try_recv() {
+            self.projects[index].github_info = info;
+            self.github_completed[index] = true;
+            self.github_pending = self.github_pending.saturating_sub(1);
+        }
+    }
+
     pub fn handle_event(&mut self, key: KeyEvent) -> EventResult {
         if key.kind != KeyEventKind::Press {
             return EventResult::Continue;

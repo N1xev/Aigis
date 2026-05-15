@@ -7,8 +7,8 @@ use ratatui::{
 };
 
 use crate::app::App;
+use crate::github::CiStatus;
 
-/// Render the detail pane for the selected project.
 pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     if app.filtered_indices.is_empty() {
         return;
@@ -18,19 +18,19 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     let project = &app.projects[real_index];
     let git_status = &project.git_status;
 
-    // ── Outer block ──────────────────────────────────────────────
     let block = Block::bordered().title("Details");
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    // ── Split inner area into rows ───────────────────────────────
-    let rows = Layout::vertical([
-        Constraint::Length(3), // Name + path
-        Constraint::Length(3), // Branch info
-        Constraint::Length(2), // File counts
-        Constraint::Fill(1),   // Recent commits
-    ])
-    .areas::<4>(inner);
+    let [row1_area, row2_area, row3_area, row4_area, row5_area] =
+        Layout::vertical([
+            Constraint::Length(3),
+            Constraint::Length(3),
+            Constraint::Length(2),
+            Constraint::Length(2),
+            Constraint::Fill(1),
+        ])
+        .areas(inner);
 
     // ── Row 1: Project name and path ─────────────────────────────
     let name_line = Line::from(vec![
@@ -50,7 +50,7 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
         ),
     ]);
     let row1 = Paragraph::new(vec![name_line, path_line, Line::from("")]).wrap(Wrap { trim: false });
-    frame.render_widget(row1, rows[0]);
+    frame.render_widget(row1, row1_area);
 
     // ── Row 2: Branch info ──────────────────────────────────────
     let (branch_name, branch_color, ahead, behind) = match git_status {
@@ -82,7 +82,7 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
         branch_line,
         ahead_behind_line,
     ]);
-    frame.render_widget(row2, rows[1]);
+    frame.render_widget(row2, row2_area);
 
     // ── Row 3: File counts ───────────────────────────────────────
     let (staged, unstaged, untracked) = match git_status {
@@ -103,9 +103,55 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
         Span::styled(untracked.to_string(), Style::new().fg(untracked_color)),
     ]);
     let row3 = Paragraph::new(vec![file_counts_line, Line::from("")]);
-    frame.render_widget(row3, rows[2]);
+    frame.render_widget(row3, row3_area);
 
-    // ── Row 4: Recent commits ───────────────────────────────────
+    // ── Row 4: GitHub info ────────────────────────────────────────
+    let github_section: Vec<Line> = match &project.github_info {
+        Some(info) => {
+            let repo_line = Line::from(vec![
+                Span::styled("GitHub: ", Style::new().fg(Color::DarkGray)),
+                Span::styled(
+                    format!("{}/{}", info.owner, info.repo),
+                    Style::new().fg(Color::Cyan),
+                ),
+            ]);
+
+            let pr_count = info.pr_count.unwrap_or(0);
+            let pr_color = if pr_count > 0 { Color::Magenta } else { Color::DarkGray };
+            let pr_text = format!("PRs: {}", pr_count);
+
+            let (ci_icon, ci_color) = match &info.ci_status {
+                Some(CiStatus::Success) => ("✓", Color::Green),
+                Some(CiStatus::Failure) => ("✗", Color::Red),
+                Some(CiStatus::Pending) => ("◌", Color::Yellow),
+                Some(CiStatus::Unknown) | None => ("?", Color::DarkGray),
+            };
+            let ci_text = format!("CI: {} ", ci_icon);
+
+            let status_line = Line::from(vec![
+                Span::styled(pr_text, Style::new().fg(pr_color)),
+                Span::raw("  "),
+                Span::styled(ci_text, Style::new().fg(ci_color)),
+            ]);
+
+            vec![repo_line, status_line]
+        }
+        None => {
+            if app.github_pending > 0 {
+                vec![Line::from(Span::styled(
+                    "GitHub: fetching...",
+                    Style::new().fg(Color::DarkGray),
+                ))]
+            } else {
+                vec![]
+            }
+        }
+    };
+
+    let row4 = Paragraph::new(github_section);
+    frame.render_widget(row4, row4_area);
+
+    // ── Row 5: Recent commits ───────────────────────────────────
     let commits = crate::git::get_commit_history(&project.path, 5);
     let mut commit_lines: Vec<Line> = vec![Line::from(Span::styled(
         "Recent Commits:",
@@ -135,6 +181,6 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
         }
     }
 
-    let row4 = Paragraph::new(commit_lines).wrap(Wrap { trim: false });
-    frame.render_widget(row4, rows[3]);
+    let row5 = Paragraph::new(commit_lines).wrap(Wrap { trim: false });
+    frame.render_widget(row5, row5_area);
 }

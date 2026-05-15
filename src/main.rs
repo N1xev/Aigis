@@ -11,6 +11,7 @@ use ratatui::{backend::CrosstermBackend, Terminal};
 mod actions;
 mod app;
 mod git;
+mod github;
 mod project;
 mod ui;
 
@@ -42,6 +43,7 @@ fn run(
     app: &mut app::App,
 ) -> std::io::Result<()> {
     loop {
+        app.poll_github();
         terminal.draw(|f| ui::render(app, f))?;
 
         if crossterm::event::poll(Duration::from_millis(250))? {

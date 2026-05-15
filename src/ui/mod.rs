@@ -134,7 +134,16 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
                 }
                 None => Span::styled("  ?", Style::new().fg(Color::DarkGray)),
             };
-            ListItem::new(Line::from(vec![name_span, branch_span]))
+            let pr_span = match &p.github_info {
+                Some(info) if info.pr_count.is_some_and(|c| c > 0) => {
+                    Span::styled(
+                        format!(" PR:{}", info.pr_count.unwrap()),
+                        Style::new().fg(Color::Magenta),
+                    )
+                }
+                _ => Span::raw(""),
+            };
+            ListItem::new(Line::from(vec![name_span, branch_span, pr_span]))
         })
         .collect();
 
