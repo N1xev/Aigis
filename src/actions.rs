@@ -1,10 +1,9 @@
 use std::path::Path;
 use std::process::Command;
 
-/// Open the project in `$EDITOR` (defaults to `nvim`).
-pub fn open_in_editor(path: &Path) {
-    let editor = std::env::var("EDITOR").unwrap_or_else(|_| "nvim".to_string());
-    run(path, &editor, &[]);
+/// Open the project in the configured editor.
+pub fn open_in_editor(path: &Path, editor: &str) {
+    run(path, editor, &[]);
 }
 
 /// Open a shell in the project directory.

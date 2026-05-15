@@ -13,31 +13,21 @@ pub struct Project {
     pub github_info: Option<GitHubInfo>,
 }
 
-/// Discover git repositories in standard project directories.
+/// Discover git repositories in the given directories.
 ///
-/// Checks `$HOME/Projects`, `$HOME/dev`, and `$HOME/src`.
-/// Only immediate children (1 level) that contain a `.git` directory are included.
-/// Results are sorted by last modified time, most recent first.
-pub fn discover_projects() -> Vec<Project> {
-    let home = match dirs::home_dir() {
-        Some(h) => h,
-        None => return Vec::new(),
-    };
-
-    let candidates = [
-        home.join("Projects"),
-        home.join("dev"),
-        home.join("src"),
-    ];
-
+/// Each entry in `dirs` is searched for immediate children that contain a
+/// `.git` directory.  Results are sorted by last modified time, most
+/// recent first.
+pub fn discover_projects(dirs: &[String]) -> Vec<Project> {
     let mut projects = Vec::new();
 
-    for dir in &candidates {
+    for dir_str in dirs {
+        let dir = expand_tilde(dir_str);
         if !dir.is_dir() {
             continue;
         }
 
-        let entries = match std::fs::read_dir(dir) {
+        let entries = match std::fs::read_dir(&dir) {
             Ok(entries) => entries,
             Err(e) => {
                 eprintln!("Warning: could not read {:?}: {e}", dir);
@@ -78,4 +68,16 @@ pub fn discover_projects() -> Vec<Project> {
 
     projects.sort_by(|a, b| b.last_modified.cmp(&a.last_modified));
     projects
+}
+
+/// Expand a leading `~/` to the user's home directory.
+fn expand_tilde(path: &str) -> std::path::PathBuf {
+    if let Some(rest) = path.strip_prefix("~/") {
+        if let Some(home) = dirs::home_dir() {
+            return home.join(rest);
+        }
+    } else if path == "~" && let Some(home) = dirs::home_dir() {
+        return home;
+    }
+    std::path::PathBuf::from(path)
 }

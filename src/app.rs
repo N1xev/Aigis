@@ -3,6 +3,7 @@ use std::sync::mpsc;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use crate::activity::CommitEvent;
+use crate::config::Config;
 use crate::docker::ContainerInfo;
 use crate::github::GitHubInfo;
 use crate::tmux_mod::TmuxSession;
@@ -37,6 +38,8 @@ pub enum Action {
 
 pub struct App {
     pub mode: AppMode,
+    pub config: Config,
+    pub no_integrations: bool,
     pub projects: Vec<Project>,
     pub selected_index: usize,
     pub search_query: String,
@@ -50,8 +53,8 @@ pub struct App {
 }
 
 impl App {
-    pub fn new() -> Self {
-        let mut projects = discover_projects();
+    pub fn new(config: Config, no_integrations: bool) -> Self {
+        let mut projects = discover_projects(&config.project_dirs);
         for project in &mut projects {
             project.git_status = crate::git::get_git_status(&project.path);
         }
@@ -59,28 +62,40 @@ impl App {
         let project_count = projects.len();
         let (github_tx, github_rx) = mpsc::channel();
 
-        for (i, project) in projects.iter().enumerate() {
-            let tx = github_tx.clone();
-            let path = project.path.clone();
-            std::thread::spawn(move || {
-                let info = crate::github::fetch_github_info(&path);
-                let _ = tx.send((i, info));
-            });
+        if !no_integrations {
+            for (i, project) in projects.iter().enumerate() {
+                let tx = github_tx.clone();
+                let path = project.path.clone();
+                std::thread::spawn(move || {
+                    let info = crate::github::fetch_github_info(&path);
+                    let _ = tx.send((i, info));
+                });
+            }
         }
 
         let activity_events = crate::activity::get_recent_commits(&projects, 10);
-        let containers = crate::docker::get_containers();
-        let tmux_sessions = crate::tmux_mod::list_sessions();
+        let containers = if !no_integrations {
+            crate::docker::get_containers()
+        } else {
+            Vec::new()
+        };
+        let tmux_sessions = if !no_integrations {
+            crate::tmux_mod::list_sessions()
+        } else {
+            Vec::new()
+        };
 
         Self {
             mode: AppMode::Browse,
+            config,
+            no_integrations,
             selected_index: 0,
             search_query: String::new(),
             filtered_indices: (0..project_count).collect(),
             projects,
             github_rx,
-            github_completed: vec![false; project_count],
-            github_pending: project_count,
+            github_completed: if no_integrations { vec![true; project_count] } else { vec![false; project_count] },
+            github_pending: if no_integrations { 0 } else { project_count },
             activity_events,
             containers,
             tmux_sessions,
@@ -88,6 +103,9 @@ impl App {
     }
 
     pub fn poll_github(&mut self) {
+        if self.no_integrations {
+            return;
+        }
         while let Ok((index, info)) = self.github_rx.try_recv() {
             self.projects[index].github_info = info;
             self.github_completed[index] = true;
@@ -100,7 +118,13 @@ impl App {
             return EventResult::Continue;
         }
 
+        // Ctrl+C quits in any mode
+        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+            return EventResult::Quit;
+        }
+
         match self.mode {
+            AppMode::Help => self.handle_help_key(key),
             AppMode::Search => self.handle_search_key(key),
             AppMode::Activity => self.handle_activity_key(key),
             _ => self.handle_browse_key(key),
@@ -132,6 +156,16 @@ impl App {
     }
 
     // ── Private helpers ──────────────────────────────────────────
+
+    fn handle_help_key(&mut self, key: KeyEvent) -> EventResult {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') | KeyCode::Char('?') => {
+                self.mode = AppMode::Browse;
+                EventResult::Continue
+            }
+            _ => EventResult::Continue,
+        }
+    }
 
     fn handle_search_key(&mut self, key: KeyEvent) -> EventResult {
         match key.code {
@@ -177,6 +211,10 @@ impl App {
                 EventResult::Continue
             }
             KeyCode::Char('q') => EventResult::Quit,
+            KeyCode::Char('?') => {
+                self.mode = AppMode::Help;
+                EventResult::Continue
+            }
             KeyCode::Char('/') => {
                 self.mode = AppMode::Search;
                 EventResult::Continue

@@ -41,7 +41,7 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
         Span::styled(
             &project.name,
             Style::new()
-                .fg(Color::Cyan)
+                .fg(app.config.theme.accent_color())
                 .add_modifier(Modifier::BOLD),
         ),
     ]);
@@ -58,13 +58,7 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     // ── Row 2: Branch info ──────────────────────────────────────
     let (branch_name, branch_color, ahead, behind) = match git_status {
         Some(gs) => {
-            let color = if gs.untracked > 0 {
-                Color::Red
-            } else if gs.dirty {
-                Color::Yellow
-            } else {
-                Color::Green
-            };
+            let color = app.config.theme.branch_color(gs.untracked > 0, gs.dirty);
             (gs.branch.clone(), color, gs.ahead, gs.behind)
         }
         None => ("?".to_string(), Color::DarkGray, 0, 0),
@@ -243,7 +237,7 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     let mut commit_lines: Vec<Line> = vec![Line::from(Span::styled(
         "Recent Commits:",
         Style::new()
-            .fg(Color::White)
+            .fg(app.config.theme.header_color())
             .add_modifier(Modifier::BOLD),
     ))];
 

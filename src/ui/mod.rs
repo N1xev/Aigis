@@ -10,6 +10,7 @@ use crate::app::App;
 
 mod activity_pane;
 mod detail_pane;
+mod help_screen;
 
 /// Render the application UI into the given frame.
 pub fn render(app: &App, frame: &mut Frame) {
@@ -68,6 +69,11 @@ pub fn render(app: &App, frame: &mut Frame) {
 
     // ── Status bar ──────────────────────────────────────────────
     render_status(app, has_search, status_area, frame);
+
+    // ── Help overlay (on top of everything) ───────────────────
+    if matches!(app.mode, crate::app::AppMode::Help) {
+        help_screen::render_help(app, frame);
+    }
 }
 
 // ── Header ───────────────────────────────────────────────────
@@ -80,7 +86,7 @@ fn render_header(app: &App, area: Rect, frame: &mut Frame) {
     .areas(area);
 
     let title = Paragraph::new("Aigis")
-        .style(Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD));
+        .style(Style::new().fg(app.config.theme.header_color()).add_modifier(Modifier::BOLD));
     frame.render_widget(title, header_left);
 
     let has_filter = app.filtered_indices.len() < app.projects.len();
@@ -131,13 +137,7 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
             let name_span = Span::raw(&p.name);
             let branch_span = match &p.git_status {
                 Some(gs) => {
-                    let color = if gs.untracked > 0 {
-                        Color::Red
-                    } else if gs.dirty {
-                        Color::Yellow
-                    } else {
-                        Color::Green
-                    };
+                    let color = app.config.theme.branch_color(gs.untracked > 0, gs.dirty);
                     Span::styled(format!("  {}", gs.branch), Style::new().fg(color))
                 }
                 None => Span::styled("  ?", Style::new().fg(Color::DarkGray)),
@@ -163,7 +163,7 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
         .block(list)
         .highlight_style(
             Style::new()
-                .fg(Color::Green)
+                .fg(app.config.theme.highlight_color())
                 .add_modifier(Modifier::BOLD),
         )
         .highlight_symbol("> ");
@@ -199,7 +199,7 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
         " [/] type to filter  [Esc] cancel  [Enter] confirm ".to_string()
     } else {
         format!(
-            " [/] search  [o] open  [s] shell  [t] tests  [l] lazygit{}  [Tab] activity  [q] quit ",
+            " [/] search  [o] open  [s] shell  [t] tests  [l] lazygit{}  [?] help  [Tab] activity  [q] quit ",
             docker_bindings,
         )
     };
