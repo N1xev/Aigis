@@ -6,3 +6,4 @@ edition = "2024"
 [dependencies]
 ratatui = { version = "0.30", default-features = false, features = ["crossterm", "all-widgets", "macros"] }
 crossterm = "0.29"
+dirs = "6.0"

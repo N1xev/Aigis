@@ -11,3 +11,14 @@
 - `cargo init --edition 2024` requires nightly toolchain
 - Terminal restore pattern: panic hook → restore_terminal(), then normal restore after event loop
 - `crossterm::cursor::Show` ensures cursor visible after leaving alternate screen
+
+## Phase 1: Project Auto-Discovery
+- `dirs` crate v6.0 resolves `$HOME` via `dirs::home_dir()` — cross-platform home detection
+- `ratatui 0.30` `ListState` is in `ratatui::widgets::ListState` — used for `render_stateful_widget` with selection tracking
+- `ListState::select(Option<usize>)` sets the current selected item index
+- `List::highlight_style()` + `highlight_symbol("> ")` provides visual selection indicator
+- Focus-style `#[allow(dead_code)]` on `path` field needed since only `name` is read in Phase 1 (path used in Phase 2+)
+- `std::time::SystemTime` implements `Ord`, enabling `.sort_by()` for most-recently-modified ordering
+- Up/down wrapping: `(index + 1) % len` for down, manual wrap to `len - 1` for up at 0
+- Empty state guard: both up/down handlers `if self.projects.is_empty() { return false; }` prevents underflow
+- `eprintln!` for permission-denied warnings (not visible in TUI alternate screen, but logged to stderr)

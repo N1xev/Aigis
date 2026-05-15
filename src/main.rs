@@ -9,6 +9,7 @@ use crossterm::{
 use ratatui::{backend::CrosstermBackend, Terminal};
 
 mod app;
+mod project;
 mod ui;
 
 fn main() -> std::io::Result<()> {
