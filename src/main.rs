@@ -11,9 +11,11 @@ use ratatui::{backend::CrosstermBackend, Terminal};
 mod actions;
 mod activity;
 mod app;
+mod docker;
 mod git;
 mod github;
 mod project;
+mod tmux_mod;
 mod ui;
 
 fn main() -> std::io::Result<()> {
@@ -58,6 +60,8 @@ fn run(
                             app.filtered_indices[app.selected_index];
                         let path =
                             app.projects[real_index].path.clone();
+                        let project_name =
+                            app.projects[real_index].name.clone();
                         // Leave TUI mode so the external program can use
                         // the terminal normally.
                         restore_terminal()?;
@@ -73,6 +77,44 @@ fn run(
                             }
                             app::Action::OpenGitTool => {
                                 actions::open_git_tool(&path)
+                            }
+                            app::Action::DockerLogs => {
+                                let containers = docker::get_containers_for_project(&path, &app.containers);
+                                if let Some(c) = containers.first() {
+                                    docker::view_container_logs(&c.name);
+                                }
+                            }
+                            app::Action::DockerRestart => {
+                                let containers = docker::get_containers_for_project(&path, &app.containers);
+                                if let Some(c) = containers.first() {
+                                    docker::restart_container(&c.name);
+                                }
+                            }
+                            app::Action::DockerStop => {
+                                let containers = docker::get_containers_for_project(&path, &app.containers);
+                                if let Some(c) = containers.first() {
+                                    docker::stop_container(&c.name);
+                                }
+                            }
+                            app::Action::TmuxAttach => {
+                                let session = tmux_mod::find_session_for_project(
+                                    &project_name,
+                                    &app.tmux_sessions,
+                                );
+                                match session {
+                                    Some(s) => tmux_mod::attach_session(&s.name),
+                                    None => tmux_mod::create_session(&project_name, &path),
+                                }
+                                app.tmux_sessions = tmux_mod::list_sessions();
+                            }
+                            app::Action::TmuxKill => {
+                                if let Some(s) = tmux_mod::find_session_for_project(
+                                    &project_name,
+                                    &app.tmux_sessions,
+                                ) {
+                                    tmux_mod::kill_session(&s.name);
+                                }
+                                app.tmux_sessions = tmux_mod::list_sessions();
                             }
                         }
                         reinit_terminal(terminal)?;

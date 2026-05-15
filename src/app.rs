@@ -1,9 +1,11 @@
 use std::sync::mpsc;
 
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind};
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use crate::activity::CommitEvent;
+use crate::docker::ContainerInfo;
 use crate::github::GitHubInfo;
+use crate::tmux_mod::TmuxSession;
 use crate::project::{discover_projects, Project};
 
 #[allow(dead_code)]
@@ -26,6 +28,11 @@ pub enum Action {
     OpenShell,
     RunTests,
     OpenGitTool,
+    DockerLogs,
+    DockerRestart,
+    DockerStop,
+    TmuxAttach,
+    TmuxKill,
 }
 
 pub struct App {
@@ -38,6 +45,8 @@ pub struct App {
     pub github_completed: Vec<bool>,
     pub github_pending: usize,
     pub activity_events: Vec<CommitEvent>,
+    pub containers: Vec<ContainerInfo>,
+    pub tmux_sessions: Vec<TmuxSession>,
 }
 
 impl App {
@@ -60,6 +69,8 @@ impl App {
         }
 
         let activity_events = crate::activity::get_recent_commits(&projects, 10);
+        let containers = crate::docker::get_containers();
+        let tmux_sessions = crate::tmux_mod::list_sessions();
 
         Self {
             mode: AppMode::Browse,
@@ -71,6 +82,8 @@ impl App {
             github_completed: vec![false; project_count],
             github_pending: project_count,
             activity_events,
+            containers,
+            tmux_sessions,
         }
     }
 
@@ -167,6 +180,36 @@ impl App {
             KeyCode::Char('/') => {
                 self.mode = AppMode::Search;
                 EventResult::Continue
+            }
+            KeyCode::Char('l') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if self.filtered_indices.is_empty() {
+                    return EventResult::Continue;
+                }
+                EventResult::Action(Action::DockerLogs)
+            }
+            KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if self.filtered_indices.is_empty() {
+                    return EventResult::Continue;
+                }
+                EventResult::Action(Action::DockerRestart)
+            }
+            KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if self.filtered_indices.is_empty() {
+                    return EventResult::Continue;
+                }
+                EventResult::Action(Action::DockerStop)
+            }
+            KeyCode::Char('t') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if self.filtered_indices.is_empty() {
+                    return EventResult::Continue;
+                }
+                EventResult::Action(Action::TmuxAttach)
+            }
+            KeyCode::Char('k') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if self.filtered_indices.is_empty() {
+                    return EventResult::Continue;
+                }
+                EventResult::Action(Action::TmuxKill)
             }
             KeyCode::Char('o') | KeyCode::Enter => {
                 if self.filtered_indices.is_empty() {

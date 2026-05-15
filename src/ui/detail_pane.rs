@@ -7,6 +7,7 @@ use ratatui::{
 };
 
 use crate::app::App;
+use crate::docker::docker_available;
 use crate::github::CiStatus;
 
 pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
@@ -22,9 +23,11 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let [row1_area, row2_area, row3_area, row4_area, row5_area] =
+    let [row1_area, row2_area, row3_area, docker_area, row4_area, tmux_area, row5_area] =
         Layout::vertical([
             Constraint::Length(3),
+            Constraint::Length(3),
+            Constraint::Length(2),
             Constraint::Length(3),
             Constraint::Length(2),
             Constraint::Length(2),
@@ -105,6 +108,49 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     let row3 = Paragraph::new(vec![file_counts_line, Line::from("")]);
     frame.render_widget(row3, row3_area);
 
+    // ── Docker section ────────────────────────────────────────────
+    let docker_containers = crate::docker::get_containers_for_project(&project.path, &app.containers);
+    let docker_lines = if docker_available() && !docker_containers.is_empty() {
+        let mut lines = vec![Line::from(vec![
+            Span::styled("Docker:", Style::new().fg(Color::DarkGray)),
+        ])];
+        for container in &docker_containers {
+            let status_color = if container.status.starts_with("Up") {
+                Color::Green
+            } else if container.status.starts_with("Exited") {
+                Color::Red
+            } else {
+                Color::Yellow
+            };
+            lines.push(Line::from(vec![
+                Span::styled("  ", Style::new().fg(Color::DarkGray)),
+                Span::styled(&container.name, Style::new().fg(Color::Cyan)),
+                Span::styled("  ", Style::new().fg(Color::DarkGray)),
+                Span::styled(&container.status, Style::new().fg(status_color)),
+            ]));
+            if !container.ports.is_empty() && container.ports != "0.0.0.0:0->0/tcp" {
+                lines.push(Line::from(vec![
+                    Span::styled("     ", Style::new().fg(Color::DarkGray)),
+                    Span::styled(&container.image, Style::new().fg(Color::White)),
+                    Span::styled("  ", Style::new().fg(Color::DarkGray)),
+                    Span::styled(&container.ports, Style::new().fg(Color::DarkGray)),
+                ]));
+            }
+        }
+        lines
+    } else if docker_available() && docker_containers.is_empty() {
+        vec![Line::from(vec![
+            Span::styled("Docker:", Style::new().fg(Color::DarkGray)),
+            Span::styled("  No containers", Style::new().fg(Color::DarkGray)),
+        ])]
+    } else {
+        // Docker not available — skip section entirely
+        Vec::new()
+    };
+
+    let docker_widget = Paragraph::new(docker_lines);
+    frame.render_widget(docker_widget, docker_area);
+
     // ── Row 4: GitHub info ────────────────────────────────────────
     let github_section: Vec<Line> = match &project.github_info {
         Some(info) => {
@@ -150,6 +196,47 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
 
     let row4 = Paragraph::new(github_section);
     frame.render_widget(row4, row4_area);
+
+    // ── Tmux section ──────────────────────────────────────────────
+    let session_opt =
+        crate::tmux_mod::find_session_for_project(&project.name, &app.tmux_sessions);
+    let tmux_lines = if crate::tmux_mod::tmux_available() {
+        match &session_opt {
+            Some(s) => {
+                vec![
+                    Line::from(vec![
+                        Span::styled("tmux: ", Style::new().fg(Color::DarkGray)),
+                        Span::styled(&s.name, Style::new().fg(Color::Green)),
+                        Span::styled(
+                            format!("  ({} windows)", s.windows),
+                            Style::new().fg(Color::DarkGray),
+                        ),
+                    ]),
+                    Line::from(vec![
+                        Span::styled("Ctrl-k to kill", Style::new().fg(Color::DarkGray)),
+                        Span::styled("  |  ", Style::new().fg(Color::DarkGray)),
+                        Span::styled("Ctrl-t to attach", Style::new().fg(Color::DarkGray)),
+                    ]),
+                ]
+            }
+            None => {
+                vec![
+                    Line::from(vec![
+                        Span::styled("tmux: ", Style::new().fg(Color::DarkGray)),
+                        Span::styled("No session", Style::new().fg(Color::DarkGray)),
+                    ]),
+                    Line::from(Span::styled(
+                        "Ctrl-t to create",
+                        Style::new().fg(Color::DarkGray),
+                    )),
+                ]
+            }
+        }
+    } else {
+        Vec::new()
+    };
+    let tmux_widget = Paragraph::new(tmux_lines);
+    frame.render_widget(tmux_widget, tmux_area);
 
     // ── Row 5: Recent commits ───────────────────────────────────
     let commits = crate::git::get_commit_history(&project.path, 5);

@@ -188,12 +188,20 @@ fn render_detail_pane(app: &App, area: Rect, frame: &mut Frame) {
 
 fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
     let is_activity = matches!(app.mode, crate::app::AppMode::Activity);
-    let status_text = if is_activity {
-        " [Tab] back to projects  [q] quit "
-    } else if has_search {
-        " [/] type to filter  [Esc] cancel  [Enter] confirm "
+    let docker_bindings = if crate::docker::docker_available() {
+        " [Ctrl+l] logs  [Ctrl+r] restart  [Ctrl+s] stop"
     } else {
-        " [/] search  [o] open  [s] shell  [t] tests  [l] lazygit  [Tab] activity  [q] quit "
+        ""
+    };
+    let status_text: String = if is_activity {
+        " [Tab] back to projects  [q] quit ".to_string()
+    } else if has_search {
+        " [/] type to filter  [Esc] cancel  [Enter] confirm ".to_string()
+    } else {
+        format!(
+            " [/] search  [o] open  [s] shell  [t] tests  [l] lazygit{}  [Tab] activity  [q] quit ",
+            docker_bindings,
+        )
     };
     let status = Paragraph::new(status_text)
         .style(Style::new().bg(Color::DarkGray).fg(Color::White));
