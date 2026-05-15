@@ -16,6 +16,8 @@ pub enum AppMode {
     Detail,
     Help,
     Activity,
+    GitLog,
+    Settings,
 }
 
 pub enum EventResult {
@@ -50,10 +52,20 @@ pub struct App {
     pub activity_events: Vec<CommitEvent>,
     pub containers: Vec<ContainerInfo>,
     pub tmux_sessions: Vec<TmuxSession>,
+    pub git_log_lines: Vec<String>,
+    pub git_log_scroll: usize,
+    pub settings_selection: usize,
+    pub github_enabled: bool,
+    pub docker_enabled: bool,
+    pub tmux_enabled: bool,
 }
 
 impl App {
-    pub fn new(config: Config, no_integrations: bool) -> Self {
+    pub fn new(mut config: Config, no_integrations: bool) -> Self {
+        if !config.settings.theme_preset.is_empty() {
+            config.theme = crate::config::Theme::preset(&config.settings.theme_preset);
+        }
+
         let mut projects = discover_projects(&config.project_dirs);
         for project in &mut projects {
             project.git_status = crate::git::get_git_status(&project.path);
@@ -85,6 +97,10 @@ impl App {
             Vec::new()
         };
 
+        let gi = !no_integrations && config.settings.github_enabled;
+        let di = !no_integrations && config.settings.docker_enabled;
+        let ti = !no_integrations && config.settings.tmux_enabled;
+
         Self {
             mode: AppMode::Browse,
             config,
@@ -99,6 +115,12 @@ impl App {
             activity_events,
             containers,
             tmux_sessions,
+            git_log_lines: Vec::new(),
+            git_log_scroll: 0,
+            settings_selection: 0,
+            github_enabled: gi,
+            docker_enabled: di,
+            tmux_enabled: ti,
         }
     }
 
@@ -127,6 +149,8 @@ impl App {
             AppMode::Help => self.handle_help_key(key),
             AppMode::Search => self.handle_search_key(key),
             AppMode::Activity => self.handle_activity_key(key),
+            AppMode::GitLog => self.handle_git_log_key(key),
+            AppMode::Settings => self.handle_settings_key(key),
             _ => self.handle_browse_key(key),
         }
     }
@@ -204,6 +228,81 @@ impl App {
         }
     }
 
+    fn handle_git_log_key(&mut self, key: KeyEvent) -> EventResult {
+        match key.code {
+            KeyCode::Up => {
+                self.git_log_scroll = self.git_log_scroll.saturating_sub(1);
+                EventResult::Continue
+            }
+            KeyCode::Down => {
+                self.git_log_scroll = self.git_log_scroll.saturating_add(1);
+                EventResult::Continue
+            }
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.mode = AppMode::Browse;
+                EventResult::Continue
+            }
+            _ => EventResult::Continue,
+        }
+    }
+
+    fn handle_settings_key(&mut self, key: KeyEvent) -> EventResult {
+        match key.code {
+            KeyCode::Up => {
+                self.settings_selection = self.settings_selection.saturating_sub(1);
+                if self.settings_selection == usize::MAX {
+                    self.settings_selection = 3;
+                }
+                EventResult::Continue
+            }
+            KeyCode::Down => {
+                self.settings_selection = (self.settings_selection + 1) % 4;
+                EventResult::Continue
+            }
+            KeyCode::Enter | KeyCode::Char(' ') => {
+                match self.settings_selection {
+                    0 => self.github_enabled = !self.github_enabled,
+                    1 => self.docker_enabled = !self.docker_enabled,
+                    2 => self.tmux_enabled = !self.tmux_enabled,
+                    _ => {}
+                }
+                EventResult::Continue
+            }
+            KeyCode::Right => {
+                if self.settings_selection == 3 {
+                    let next = match self.config.settings.theme_preset.as_str() {
+                        "dark-cyan" => "light",
+                        "light" => "monochrome",
+                        "monochrome" => "dark-cyan",
+                        _ => "dark-cyan",
+                    };
+                    self.config.settings.theme_preset = next.to_string();
+                    self.config.theme = crate::config::Theme::preset(next);
+                }
+                EventResult::Continue
+            }
+            KeyCode::Left => {
+                if self.settings_selection == 3 {
+                    let prev = match self.config.settings.theme_preset.as_str() {
+                        "dark-cyan" => "monochrome",
+                        "light" => "dark-cyan",
+                        "monochrome" => "light",
+                        _ => "dark-cyan",
+                    };
+                    self.config.settings.theme_preset = prev.to_string();
+                    self.config.theme = crate::config::Theme::preset(prev);
+                }
+                EventResult::Continue
+            }
+            KeyCode::Esc => {
+                let _ = crate::config::save_config(&self.config);
+                self.mode = AppMode::Browse;
+                EventResult::Continue
+            }
+            _ => EventResult::Continue,
+        }
+    }
+
     fn handle_browse_key(&mut self, key: KeyEvent) -> EventResult {
         match key.code {
             KeyCode::Tab => {
@@ -267,11 +366,27 @@ impl App {
                 }
                 EventResult::Action(Action::RunTests)
             }
-            KeyCode::Char('l') => {
+            KeyCode::Char('L') => {
                 if self.filtered_indices.is_empty() {
                     return EventResult::Continue;
                 }
                 EventResult::Action(Action::OpenGitTool)
+            }
+            KeyCode::Char('l') => {
+                if self.filtered_indices.is_empty() {
+                    return EventResult::Continue;
+                }
+                let real_index = self.filtered_indices[self.selected_index];
+                let path = self.projects[real_index].path.clone();
+                self.git_log_lines = crate::actions::get_git_log(&path, 30);
+                self.git_log_scroll = 0;
+                self.mode = AppMode::GitLog;
+                EventResult::Continue
+            }
+            KeyCode::Char('S') => {
+                self.settings_selection = 0;
+                self.mode = AppMode::Settings;
+                EventResult::Continue
             }
             KeyCode::Up => {
                 if self.filtered_indices.is_empty() {

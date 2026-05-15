@@ -18,6 +18,8 @@ pub struct Config {
     pub theme: Theme,
     #[serde(default)]
     pub github: GitHubConfig,
+    #[serde(default)]
+    pub settings: AppSettings,
 }
 
 /// Configurable keybindings.
@@ -56,6 +58,19 @@ pub struct Theme {
     pub highlight: String,
 }
 
+/// Runtime settings (toggles, theme selection).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppSettings {
+    #[serde(default = "default_true")]
+    pub github_enabled: bool,
+    #[serde(default = "default_true")]
+    pub docker_enabled: bool,
+    #[serde(default = "default_true")]
+    pub tmux_enabled: bool,
+    #[serde(default = "default_theme_preset")]
+    pub theme_preset: String,
+}
+
 /// GitHub integration configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitHubConfig {
@@ -76,6 +91,7 @@ impl Default for Config {
             keybindings: Keybindings::default(),
             theme: Theme::default(),
             github: GitHubConfig::default(),
+            settings: AppSettings::default(),
         }
     }
 }
@@ -103,6 +119,17 @@ impl Default for Theme {
             header: default_header_color(),
             accent: default_accent_color(),
             highlight: default_color(),
+        }
+    }
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            github_enabled: default_true(),
+            docker_enabled: default_true(),
+            tmux_enabled: default_true(),
+            theme_preset: default_theme_preset(),
         }
     }
 }
@@ -144,6 +171,37 @@ impl Theme {
     pub fn highlight_color(&self) -> Color {
         color_from_string(&self.highlight)
     }
+
+    /// Apply a named preset to this theme.
+    pub fn preset(name: &str) -> Self {
+        match name {
+            "dark-cyan" => Self {
+                clean_branch: "green".into(),
+                dirty_branch: "yellow".into(),
+                untracked_branch: "red".into(),
+                header: "cyan".into(),
+                accent: "cyan".into(),
+                highlight: "green".into(),
+            },
+            "light" => Self {
+                clean_branch: "green".into(),
+                dirty_branch: "yellow".into(),
+                untracked_branch: "red".into(),
+                header: "blue".into(),
+                accent: "blue".into(),
+                highlight: "blue".into(),
+            },
+            "monochrome" => Self {
+                clean_branch: "white".into(),
+                dirty_branch: "white".into(),
+                untracked_branch: "white".into(),
+                header: "white".into(),
+                accent: "white".into(),
+                highlight: "white".into(),
+            },
+            _ => Self::default(),
+        }
+    }
 }
 
 /// Parse a colour name into a `ratatui::style::Color`.
@@ -171,6 +229,17 @@ pub fn color_from_string(s: &str) -> Color {
 }
 
 // ── Config loading ──────────────────────────────────────────────
+
+/// Save configuration to the default path (`~/.config/aigis/config.toml`).
+pub fn save_config(config: &Config) -> std::io::Result<()> {
+    let path = default_config_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let toml_str =
+        toml::to_string_pretty(config).map_err(std::io::Error::other)?;
+    std::fs::write(&path, toml_str)
+}
 
 /// Load configuration from the given path, or fall back to the default
 /// location (`~/.config/aigis/config.toml`).
@@ -245,6 +314,10 @@ fn default_open_git_tool_key() -> String {
 }
 fn default_help_key() -> String {
     "?".to_string()
+}
+
+fn default_theme_preset() -> String {
+    "dark-cyan".to_string()
 }
 
 fn default_color() -> String {

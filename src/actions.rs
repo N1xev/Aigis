@@ -26,7 +26,7 @@ pub fn run_tests(path: &Path) {
     }
 }
 
-/// Open lazygit if available, otherwise show `git log --oneline -10`.
+/// Open lazygit if available.
 pub fn open_git_tool(path: &Path) {
     if Command::new("lazygit")
         .arg("--version")
@@ -36,6 +36,29 @@ pub fn open_git_tool(path: &Path) {
         run(path, "lazygit", &[]);
     } else {
         run(path, "git", &["log", "--oneline", "-10"]);
+    }
+}
+
+/// Get git log output as lines (for inline overlay display).
+pub fn get_git_log(path: &Path, max_count: usize) -> Vec<String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(path.as_os_str())
+        .args([
+            "log",
+            &format!("--max-count={}", max_count),
+            "--oneline",
+            "--decorate",
+        ])
+        .output();
+
+    match output {
+        Ok(o) if o.status.success() => String::from_utf8(o.stdout)
+            .unwrap_or_default()
+            .lines()
+            .map(|l| l.to_string())
+            .collect(),
+        _ => vec!["(no commits found)".to_string()],
     }
 }
 

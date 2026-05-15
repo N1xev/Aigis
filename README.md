@@ -50,7 +50,9 @@ aigis --version          # Show version
 | o | Open in editor |
 | s | Open shell |
 | t | Run tests |
-| l | Open lazygit / git log |
+| l | Git log overlay (inline, scrollable) |
+| L | Open lazygit (external, terminal suspend) |
+| S | Settings overlay (toggles + theme) |
 | Enter | Open in editor |
 | ? | Toggle help overlay |
 | q | Quit |
@@ -96,6 +98,12 @@ highlight = "green"
 [github]
 enabled = true
 pr_limit = 10
+
+[settings]
+github_enabled = true
+docker_enabled = true
+tmux_enabled = true
+theme_preset = "dark-cyan"
 ```
 
 ## Requirements
@@ -105,7 +113,7 @@ pr_limit = 10
 - `gh` CLI (optional, for GitHub integration)
 - `docker` (optional, for container awareness)
 - `tmux` (optional, for session management)
-- `lazygit` (optional, for git log viewer)
+- `lazygit` (optional, for external git viewer via `L` key)
 
 ## License
 

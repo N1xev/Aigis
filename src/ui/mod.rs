@@ -10,7 +10,9 @@ use crate::app::App;
 
 mod activity_pane;
 mod detail_pane;
+mod git_log_pane;
 mod help_screen;
+mod settings_pane;
 
 /// Render the application UI into the given frame.
 pub fn render(app: &App, frame: &mut Frame) {
@@ -73,6 +75,16 @@ pub fn render(app: &App, frame: &mut Frame) {
     // ── Help overlay (on top of everything) ───────────────────
     if matches!(app.mode, crate::app::AppMode::Help) {
         help_screen::render_help(app, frame);
+    }
+
+    // ── Git log overlay ──────────────────────────────────────
+    if matches!(app.mode, crate::app::AppMode::GitLog) {
+        git_log_pane::render_git_log(&app.git_log_lines, app.git_log_scroll, frame);
+    }
+
+    // ── Settings overlay ─────────────────────────────────────
+    if matches!(app.mode, crate::app::AppMode::Settings) {
+        settings_pane::render_settings(app, frame);
     }
 }
 
@@ -199,7 +211,7 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
         " [/] type to filter  [Esc] cancel  [Enter] confirm ".to_string()
     } else {
         format!(
-            " [/] search  [o] open  [s] shell  [t] tests  [l] lazygit{}  [?] help  [Tab] activity  [q] quit ",
+            " [/] search  [o] open  [s] shell  [t] tests  [l] git-log  [L] lazygit{}  [S] settings  [?] help  [Tab] activity  [q] quit ",
             docker_bindings,
         )
     };

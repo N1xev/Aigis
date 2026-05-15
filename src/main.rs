@@ -196,8 +196,11 @@ fn run(
                     if mouse_event.kind
                         == MouseEventKind::Down(MouseButton::Left)
                     {
-                        // Skip mouse in help mode
-                        if matches!(app.mode, app::AppMode::Help) {
+                        // Skip mouse in overlay modes
+                        if matches!(app.mode, app::AppMode::Help)
+                            || matches!(app.mode, app::AppMode::GitLog)
+                            || matches!(app.mode, app::AppMode::Settings)
+                        {
                             continue;
                         }
                         let list_start_y =

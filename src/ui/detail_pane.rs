@@ -104,7 +104,7 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
 
     // ── Docker section ────────────────────────────────────────────
     let docker_containers = crate::docker::get_containers_for_project(&project.path, &app.containers);
-    let docker_lines = if docker_available() && !docker_containers.is_empty() {
+    let docker_lines = if app.docker_enabled && docker_available() && !docker_containers.is_empty() {
         let mut lines = vec![Line::from(vec![
             Span::styled("Docker:", Style::new().fg(Color::DarkGray)),
         ])];
@@ -132,7 +132,7 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
             }
         }
         lines
-    } else if docker_available() && docker_containers.is_empty() {
+    } else if app.docker_enabled && docker_available() && docker_containers.is_empty() {
         vec![Line::from(vec![
             Span::styled("Docker:", Style::new().fg(Color::DarkGray)),
             Span::styled("  No containers", Style::new().fg(Color::DarkGray)),
@@ -146,7 +146,8 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     frame.render_widget(docker_widget, docker_area);
 
     // ── Row 4: GitHub info ────────────────────────────────────────
-    let github_section: Vec<Line> = match &project.github_info {
+    let github_section: Vec<Line> = if app.github_enabled {
+        match &project.github_info {
         Some(info) => {
             let repo_line = Line::from(vec![
                 Span::styled("GitHub: ", Style::new().fg(Color::DarkGray)),
@@ -186,6 +187,9 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
                 vec![]
             }
         }
+    }
+    } else {
+        Vec::new()
     };
 
     let row4 = Paragraph::new(github_section);
@@ -194,7 +198,7 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     // ── Tmux section ──────────────────────────────────────────────
     let session_opt =
         crate::tmux_mod::find_session_for_project(&project.name, &app.tmux_sessions);
-    let tmux_lines = if crate::tmux_mod::tmux_available() {
+    let tmux_lines = if app.tmux_enabled && crate::tmux_mod::tmux_available() {
         match &session_opt {
             Some(s) => {
                 vec![
