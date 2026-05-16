@@ -9,6 +9,7 @@ use ratatui::{
 use crate::app::App;
 
 mod activity_pane;
+mod dashboard;
 mod detail_pane;
 mod git_log_pane;
 mod help_screen;
@@ -66,6 +67,9 @@ pub fn render(app: &App, frame: &mut Frame) {
     match app.mode {
         crate::app::AppMode::Activity => {
             activity_pane::render_activity(app, main_area, frame);
+        }
+        crate::app::AppMode::Dashboard => {
+            dashboard::render_dashboard(app, main_area, frame);
         }
         _ => {
             if app.filtered_indices.is_empty() {
@@ -228,6 +232,7 @@ fn render_detail_pane(app: &App, area: Rect, frame: &mut Frame) {
 fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
     let theme = &app.config.theme;
     let is_activity = matches!(app.mode, crate::app::AppMode::Activity);
+    let is_dashboard = matches!(app.mode, crate::app::AppMode::Dashboard);
     let btn = |key: &str, label: &str| -> Vec<Span<'static>> {
         vec![
             Span::styled(format!(" [{}]", key), Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD)),
@@ -236,8 +241,13 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
     };
 
     let mut spans: Vec<Span> = Vec::new();
-    if is_activity {
-        spans.extend(btn("Tab", "back to projects"));
+    if is_dashboard {
+        spans.extend(btn("Tab", "back"));
+        spans.extend(btn("s", "stop"));
+        spans.extend(btn("r", "restart"));
+        spans.push(Span::styled(" [q] quit", Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD)));
+    } else if is_activity {
+        spans.extend(btn("Tab", "dashboard"));
         spans.push(Span::styled(" [q] quit", Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD)));
     } else if has_search {
         spans.extend(btn("/", "type to filter"));

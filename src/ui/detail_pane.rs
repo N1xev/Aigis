@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -7,6 +9,7 @@ use ratatui::{
 };
 
 use crate::app::App;
+use crate::task::TaskDef;
 
 pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     if app.filtered_indices.is_empty() { return; }
@@ -127,38 +130,43 @@ fn render_task_list(app: &App, project: &crate::project::Project, area: Rect, fr
     match tasks {
         Some(task_list) if !task_list.is_empty() => {
             let selected = app.task_selected_index.min(task_list.len().saturating_sub(1));
-            
+
+            let mut groups: BTreeMap<Option<String>, Vec<(usize, &TaskDef)>> = BTreeMap::new();
             for (i, t) in task_list.iter().enumerate() {
-                let task_key = format!("{}:{}", project_path, t.name);
-                let instance = app.running_tasks.get(&task_key);
-                let (status_text, status_color) = match instance {
-                    Some(inst) => match inst.status {
-                        crate::task::TaskStatus::Running => (" ● RUNNING", Color::Green),
-                        crate::task::TaskStatus::Failed(_) => (" ✗ FAILED", Color::Red),
-                        crate::task::TaskStatus::Stopped => (" ■ STOPPED", Color::Yellow),
-                        crate::task::TaskStatus::Crashing => (" ⚠ CRASHING", Color::Red),
-                        crate::task::TaskStatus::Idle => (" ○ idle", Color::DarkGray),
-                    },
-                    None => (" ○ idle", Color::DarkGray),
-                };
+                groups.entry(t.group.clone()).or_default().push((i, t));
+            }
 
-                let port_hint = if let Some(inst) = instance {
-                    inst.port.map(|p| format!("  port:{}", p)).unwrap_or_default()
-                } else { String::new() };
+            // Render groups
+            for (group_name, group_tasks) in &groups {
+                if let Some(name) = group_name {
+                    task_lines.push(Line::from(vec![
+                        Span::styled(format!(" ── {} ──", name), Style::new().fg(app.config.theme.header_color()).add_modifier(Modifier::BOLD)),
+                    ]));
+                }
+                for (i, t) in group_tasks {
+                    let task_key = format!("{}:{}", project_path, t.name);
+                    let instance = app.running_tasks.get(&task_key);
+                    let (status_text, status_color) = match instance {
+                        Some(inst) => match inst.status {
+                            crate::task::TaskStatus::Running => (" ● RUNNING", Color::Green),
+                            crate::task::TaskStatus::Failed(_) => (" ✗ FAILED", Color::Red),
+                            crate::task::TaskStatus::Stopped => (" ■ STOPPED", Color::Yellow),
+                            crate::task::TaskStatus::Crashing => (" ⚠ CRASHING", Color::Red),
+                            crate::task::TaskStatus::Idle => (" ○ idle", Color::DarkGray),
+                        },
+                        None => (" ○ idle", Color::DarkGray),
+                    };
+                    let prefix = if *i == selected { ">" } else { " " };
+                    let style = if *i == selected {
+                        Style::new().fg(app.config.theme.highlight_color()).add_modifier(Modifier::BOLD)
+                    } else { Style::new().fg(app.config.theme.text_color()) };
 
-                let prefix = if i == selected { ">" } else { " " };
-                let style = if i == selected {
-                    Style::new().fg(app.config.theme.highlight_color()).add_modifier(Modifier::BOLD)
-                } else {
-                    Style::new().fg(app.config.theme.text_color())
-                };
-
-                task_lines.push(Line::from(vec![
-                    Span::styled(prefix, style),
-                    Span::styled(format!(" {}", t.name), style),
-                    Span::styled(status_text, Style::new().fg(status_color)),
-                    Span::styled(port_hint, Style::new().fg(app.config.theme.muted_color())),
-                ]));
+                    task_lines.push(Line::from(vec![
+                        Span::styled(prefix, style),
+                        Span::styled(format!(" {}", t.name), style),
+                        Span::styled(status_text, Style::new().fg(status_color)),
+                    ]));
+                }
             }
             
             task_lines.push(Line::from(""));

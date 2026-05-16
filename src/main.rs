@@ -92,191 +92,14 @@ fn run(
                         app::EventResult::Quit => break Ok(()),
                         app::EventResult::Continue => {}
                         app::EventResult::Action(action) => {
-                            let real_index =
-                                app.filtered_indices[app.selected_index];
-                            let path =
-                                app.projects[real_index].path.clone();
-                            let project_name =
-                                app.projects[real_index].name.clone();
-                            // Leave TUI mode so the external program can
-                            // use the terminal normally.
                             restore_terminal()?;
-                            match action {
-                                app::Action::OpenEditor => {
-                                    actions::open_in_editor(
-                                        &path,
-                                        &app.config.editor,
-                                    )
-                                }
-                                app::Action::OpenShell => {
-                                    actions::open_shell(&path)
-                                }
-                                app::Action::RunTests => {
-                                    actions::run_tests(&path)
-                                }
-                                app::Action::OpenGitTool => {
-                                    actions::open_git_tool(&path)
-                                }
-                                app::Action::DockerLogs => {
-                                    let containers =
-                                        docker::get_containers_for_project(
-                                            &path,
-                                            &app.containers,
-                                        );
-                                    if let Some(c) = containers.first()
-                                    {
-                                        docker::view_container_logs(
-                                            &c.name,
-                                        );
-                                    }
-                                }
-                                app::Action::DockerRestart => {
-                                    let containers =
-                                        docker::get_containers_for_project(
-                                            &path,
-                                            &app.containers,
-                                        );
-                                    if let Some(c) = containers.first()
-                                    {
-                                        docker::restart_container(
-                                            &c.name,
-                                        );
-                                    }
-                                }
-                                app::Action::DockerStop => {
-                                    let containers =
-                                        docker::get_containers_for_project(
-                                            &path,
-                                            &app.containers,
-                                        );
-                                    if let Some(c) = containers.first()
-                                    {
-                                        docker::stop_container(&c.name);
-                                    }
-                                }
-                                app::Action::TmuxAttach => {
-                                    let session =
-                                        tmux_mod::find_session_for_project(
-                                            &project_name,
-                                            &app.tmux_sessions,
-                                        );
-                                    match session {
-                                        Some(s) => {
-                                            tmux_mod::attach_session(
-                                                &s.name,
-                                            )
-                                        }
-                                        None => {
-                                            tmux_mod::create_session(
-                                                &project_name,
-                                                &path,
-                                            )
-                                        }
-                                    }
-                                    app.tmux_sessions =
-                                        tmux_mod::list_sessions();
-                                }
-                                app::Action::TmuxKill => {
-                                    if let Some(s) =
-                                        tmux_mod::find_session_for_project(
-                                            &project_name,
-                                            &app.tmux_sessions,
-                                        )
-                                    {
-                                        tmux_mod::kill_session(
-                                            &s.name,
-                                        );
-                                    }
-                                    app.tmux_sessions =
-                                        tmux_mod::list_sessions();
-                                }
-                                app::Action::StartTask(ref task_name) => {
-                                    let real_idx = app.filtered_indices
-                                        [app.selected_index];
-                                    let proj_path = &app.projects[real_idx].path;
-                                    let key = proj_path.to_string_lossy().to_string();
-                                    let task_key = format!("{}:{}", key, task_name);
-
-                                    if let Some(tasks) = app.project_tasks.get(&key)
-                                        && let Some(task) = tasks.iter().find(|t| t.name == *task_name)
-                                    {
-                                        let tx = app.task_log_tx.clone().unwrap();
-                                        let pt = app.port_tx.clone().unwrap();
-                                        match task::runner::start_task(task, proj_path, &task_key, tx, pt) {
-                                            Ok(instance) => {
-                                                app.running_tasks.insert(task_key, instance);
-                                            }
-                                            Err(e) => {
-                                                eprintln!("Failed to start task: {e}");
-                                            }
-                                        }
-                                    }
-                                }
-                                app::Action::StopTask(ref task_name) => {
-                                    let key = app.selected_project_key().unwrap_or_default();
-                                    let task_key = format!("{}:{}", key, task_name);
-                                    if let Some(mut inst) = app.running_tasks.remove(&task_key) {
-                                        let _ = task::runner::stop_task(&mut inst);
-                                        // Save logs and history
-                                        if let Some(started) = inst.started_at {
-                                            let log_path = task::log::log_path(&key, task_name, &started);
-                                            for (_ts, stream, text) in &inst.log_buffer {
-                                                let _ = task::log::append_log(&log_path, *stream, text);
-                                            }
-                                            let started_str = chrono::DateTime::<chrono::Utc>::from(started)
-                                                .format("%Y-%m-%dT%H:%M:%S")
-                                                .to_string();
-                                            let stopped_str = inst.stopped_at.map(|t| {
-                                                chrono::DateTime::<chrono::Utc>::from(t)
-                                                    .format("%Y-%m-%dT%H:%M:%S")
-                                                    .to_string()
-                                            });
-                                            let dur = match (inst.started_at, inst.stopped_at) {
-                                                (Some(start), Some(stop)) => {
-                                                    stop.duration_since(start).ok().map(|d| d.as_secs())
-                                                }
-                                                _ => None,
-                                            };
-                                            let run = task::history::TaskRun {
-                                                project_key: key.clone(),
-                                                task_name: task_name.clone(),
-                                                started_at: started_str,
-                                                stopped_at: stopped_str,
-                                                duration_secs: dur,
-                                                exit_code: inst.exit_code,
-                                                status: if inst.exit_code == Some(0) { "completed".into() } else { "killed".into() },
-                                                log_path: log_path.to_string_lossy().to_string(),
-                                            };
-                                            let _ = task::history::save_run(&run);
-                                        }
-                                    }
-                                }
-                                app::Action::RestartTask(ref task_name) => {
-                                    let real_idx = app.filtered_indices
-                                        [app.selected_index];
-                                    let proj_path = &app.projects[real_idx].path;
-                                    let key = proj_path.to_string_lossy().to_string();
-                                    let task_key = format!("{}:{}", key, task_name);
-
-                                    if let Some(tasks) = app.project_tasks.get(&key)
-                                        && let Some(task) = tasks.iter().find(|t| t.name == *task_name)
-                                    {
-                                        let mut instance = app.running_tasks.remove(&task_key)
-                                            .unwrap_or_else(|| task::TaskInstance::idle(task.clone()));
-                                        let tx = app.task_log_tx.clone().unwrap();
-                                        let pt = app.port_tx.clone().unwrap();
-                                        match task::runner::restart_task(
-                                            &mut instance, task, proj_path, &task_key, tx, pt,
-                                        ) {
-                                            Ok(()) => {
-                                                app.running_tasks.insert(task_key, instance);
-                                            }
-                                            Err(e) => {
-                                                eprintln!("Failed to restart task: {e}");
-                                            }
-                                        }
-                                    }
-                                }
+                            dispatch_action(&action, app);
+                            reinit_terminal(terminal)?;
+                        }
+                        app::EventResult::Actions(actions) => {
+                            restore_terminal()?;
+                            for action in &actions {
+                                dispatch_action(action, app);
                             }
                             reinit_terminal(terminal)?;
                         }
@@ -480,6 +303,144 @@ fn run(
                     }
                 }
                 _ => {}
+            }
+        }
+    }
+}
+
+/// Dispatch a single action, performing terminal I/O while the TUI is suspended.
+fn dispatch_action(
+    action: &app::Action,
+    app: &mut app::App,
+) {
+    let real_index = app.filtered_indices[app.selected_index];
+    let path = app.projects[real_index].path.clone();
+    let project_name = app.projects[real_index].name.clone();
+    match action {
+        app::Action::OpenEditor => {
+            actions::open_in_editor(&path, &app.config.editor)
+        }
+        app::Action::OpenShell => {
+            actions::open_shell(&path)
+        }
+        app::Action::RunTests => {
+            actions::run_tests(&path)
+        }
+        app::Action::OpenGitTool => {
+            actions::open_git_tool(&path)
+        }
+        app::Action::DockerLogs => {
+            let containers = docker::get_containers_for_project(&path, &app.containers);
+            if let Some(c) = containers.first() {
+                docker::view_container_logs(&c.name);
+            }
+        }
+        app::Action::DockerRestart => {
+            let containers = docker::get_containers_for_project(&path, &app.containers);
+            if let Some(c) = containers.first() {
+                docker::restart_container(&c.name);
+            }
+        }
+        app::Action::DockerStop => {
+            let containers = docker::get_containers_for_project(&path, &app.containers);
+            if let Some(c) = containers.first() {
+                docker::stop_container(&c.name);
+            }
+        }
+        app::Action::TmuxAttach => {
+            let session = tmux_mod::find_session_for_project(&project_name, &app.tmux_sessions);
+            match session {
+                Some(s) => tmux_mod::attach_session(&s.name),
+                None => tmux_mod::create_session(&project_name, &path),
+            }
+            app.tmux_sessions = tmux_mod::list_sessions();
+        }
+        app::Action::TmuxKill => {
+            if let Some(s) = tmux_mod::find_session_for_project(&project_name, &app.tmux_sessions) {
+                tmux_mod::kill_session(&s.name);
+            }
+            app.tmux_sessions = tmux_mod::list_sessions();
+        }
+        app::Action::StartTask(task_name) => {
+            let real_idx = app.filtered_indices[app.selected_index];
+            let proj_path = &app.projects[real_idx].path;
+            let key = proj_path.to_string_lossy().to_string();
+            let task_key = format!("{}:{}", key, task_name);
+
+            if let Some(tasks) = app.project_tasks.get(&key)
+                && let Some(task) = tasks.iter().find(|t| t.name == *task_name)
+            {
+                let tx = app.task_log_tx.clone().unwrap();
+                let pt = app.port_tx.clone().unwrap();
+                match task::runner::start_task(task, proj_path, &task_key, tx, pt) {
+                    Ok(instance) => {
+                        app.running_tasks.insert(task_key, instance);
+                    }
+                    Err(e) => {
+                        eprintln!("Failed to start task: {e}");
+                    }
+                }
+            }
+        }
+        app::Action::StopTask(task_name) => {
+            let key = app.selected_project_key().unwrap_or_default();
+            let task_key = format!("{}:{}", key, task_name);
+            if let Some(mut inst) = app.running_tasks.remove(&task_key) {
+                let _ = task::runner::stop_task(&mut inst);
+                if let Some(started) = inst.started_at {
+                    let log_path = task::log::log_path(&key, task_name, &started);
+                    for (_ts, stream, text) in &inst.log_buffer {
+                        let _ = task::log::append_log(&log_path, *stream, text);
+                    }
+                    let started_str = chrono::DateTime::<chrono::Utc>::from(started)
+                        .format("%Y-%m-%dT%H:%M:%S")
+                        .to_string();
+                    let stopped_str = inst.stopped_at.map(|t| {
+                        chrono::DateTime::<chrono::Utc>::from(t)
+                            .format("%Y-%m-%dT%H:%M:%S")
+                            .to_string()
+                    });
+                    let dur = match (inst.started_at, inst.stopped_at) {
+                        (Some(start), Some(stop)) => {
+                            stop.duration_since(start).ok().map(|d| d.as_secs())
+                        }
+                        _ => None,
+                    };
+                    let run = task::history::TaskRun {
+                        project_key: key.clone(),
+                        task_name: task_name.clone(),
+                        started_at: started_str,
+                        stopped_at: stopped_str,
+                        duration_secs: dur,
+                        exit_code: inst.exit_code,
+                        status: if inst.exit_code == Some(0) { "completed".into() } else { "killed".into() },
+                        log_path: log_path.to_string_lossy().to_string(),
+                    };
+                    let _ = task::history::save_run(&run);
+                }
+            }
+        }
+        app::Action::RestartTask(task_name) => {
+            let real_idx = app.filtered_indices[app.selected_index];
+            let proj_path = &app.projects[real_idx].path;
+            let key = proj_path.to_string_lossy().to_string();
+            let task_key = format!("{}:{}", key, task_name);
+
+            if let Some(tasks) = app.project_tasks.get(&key)
+                && let Some(task) = tasks.iter().find(|t| t.name == *task_name)
+            {
+                let mut instance = app.running_tasks.remove(&task_key)
+                    .unwrap_or_else(|| task::TaskInstance::idle(task.clone()));
+                let tx = app.task_log_tx.clone().unwrap();
+                let pt = app.port_tx.clone().unwrap();
+                match task::runner::restart_task(&mut instance, task, proj_path, &task_key, tx, pt) {
+                    Ok(()) => {
+                        app.running_tasks.insert(task_key, instance);
+                    }
+                    Err(e) => {
+                        eprintln!("Failed to restart task: {e}");
+                    }
+                }
             }
         }
     }

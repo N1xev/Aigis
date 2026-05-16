@@ -23,12 +23,14 @@ pub enum AppMode {
     Settings,
     LogView,
     History,
+    Dashboard,
 }
 
 pub enum EventResult {
     Quit,
     Continue,
     Action(Action),
+    Actions(Vec<Action>),
 }
 
 pub enum Action {
@@ -258,6 +260,7 @@ impl App {
             AppMode::Settings => self.handle_settings_key(key),
             AppMode::LogView => self.handle_log_view_key(key),
             AppMode::History => self.handle_history_key(key),
+            AppMode::Dashboard => self.handle_dashboard_key(key),
             _ => self.handle_browse_key(key),
         }
     }
@@ -330,7 +333,11 @@ impl App {
     fn handle_activity_key(&mut self, key: KeyEvent) -> EventResult {
         match key.code {
             KeyCode::Tab | KeyCode::Esc => {
-                self.mode = AppMode::Browse;
+                self.mode = if key.code == KeyCode::Tab {
+                    AppMode::Dashboard
+                } else {
+                    AppMode::Browse
+                };
                 EventResult::Continue
             }
             KeyCode::Char('q') => EventResult::Quit,
@@ -504,6 +511,36 @@ impl App {
         }
     }
 
+    fn handle_dashboard_key(&mut self, key: KeyEvent) -> EventResult {
+        match key.code {
+            KeyCode::Tab | KeyCode::Esc => { self.mode = AppMode::Browse; EventResult::Continue }
+            KeyCode::Char('q') => EventResult::Quit,
+            KeyCode::Char('s') => {
+                if let Some(task_key) = self.running_tasks.keys().next().cloned() {
+                    let _ = task_key;
+                }
+                EventResult::Continue
+            }
+            _ => EventResult::Continue,
+        }
+    }
+
+    fn start_task_with_deps(&self, task_name: &str, depth: usize) -> Vec<Action> {
+        if depth > 5 { return vec![]; }
+        if let Some(key) = self.selected_project_key()
+            && let Some(tasks) = self.project_tasks.get(&key)
+            && let Some(task) = tasks.iter().find(|t| t.name == task_name)
+        {
+            let mut actions = vec![];
+            for dep in &task.depends_on {
+                actions.extend(self.start_task_with_deps(dep, depth + 1));
+            }
+            actions.push(Action::StartTask(task_name.to_string()));
+            return actions;
+        }
+        vec![]
+    }
+
     fn handle_browse_key(&mut self, key: KeyEvent) -> EventResult {
         match key.code {
             KeyCode::Tab => {
@@ -557,13 +594,15 @@ impl App {
             }
             KeyCode::Char('s') => {
                 if self.filtered_indices.is_empty() { return EventResult::Continue; }
-                if let Some(key) = self.selected_project_key()
-                    && let Some(tasks) = self.project_tasks.get(&key)
-                    && self.task_selected_index < tasks.len()
-                {
-                    return EventResult::Action(Action::StartTask(tasks[self.task_selected_index].name.clone()));
-                }
-                EventResult::Continue
+                let task_name = {
+                    if let Some(key) = self.selected_project_key()
+                        && let Some(tasks) = self.project_tasks.get(&key)
+                        && self.task_selected_index < tasks.len()
+                    {
+                        tasks[self.task_selected_index].name.clone()
+                    } else { return EventResult::Continue; }
+                };
+                EventResult::Actions(self.start_task_with_deps(&task_name, 0))
             }
             KeyCode::Char('x') => {
                 if self.filtered_indices.is_empty() { return EventResult::Continue; }
