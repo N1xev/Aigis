@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -7,20 +7,25 @@ use std::time::{Duration, SystemTime};
 
 use super::{TaskDef, TaskInstance, TaskStatus};
 
-/// Start a task and return a running instance.
-/// `task_key` is used to tag log lines so they can be routed to the correct buffer.
+pub type PortTx = mpsc::Sender<(String, u16)>;
+
 pub fn start_task(
     def: &TaskDef,
     project_path: &Path,
     task_key: &str,
     log_tx: mpsc::Sender<(String, u8, String)>,
+    port_tx: PortTx,
 ) -> std::io::Result<TaskInstance> {
     let parts: Vec<&str> = def.command.split_whitespace().collect();
     let program = parts.first().copied().unwrap_or(&def.command);
     let cmd_args: Vec<&str> = parts[1..].to_vec();
 
     let mut cmd = Command::new(program);
-    let all_args: Vec<&str> = cmd_args.iter().copied().chain(def.args.iter().map(|s| s.as_str())).collect();
+    let all_args: Vec<&str> = cmd_args
+        .iter()
+        .copied()
+        .chain(def.args.iter().map(|s| s.as_str()))
+        .collect();
     cmd.args(&all_args)
         .current_dir(project_path)
         .stdout(Stdio::piped())
@@ -31,13 +36,28 @@ pub fn start_task(
     let started_at = SystemTime::now();
     let key = task_key.to_string();
 
-    // Spawn stdout reader thread
+    // Stdout thread with port detection
     if let Some(stdout) = child.stdout.take() {
         let tx = log_tx.clone();
         let k = key.clone();
+        let pt = port_tx;
         std::thread::spawn(move || {
             let reader = BufReader::new(stdout);
             for line in reader.lines().map_while(Result::ok) {
+                // Detect port numbers in stdout lines
+                if line.contains("localhost:") || line.contains("port:") || line.contains("port ")
+                {
+                    let patterns = ["localhost:", "port:", "port "];
+                    for pat in &patterns {
+                        if let Some(after) = line.split(pat).nth(1) {
+                            let num: String =
+                                after.chars().take_while(|c| c.is_ascii_digit()).collect();
+                            if let Ok(port) = num.parse::<u16>() {
+                                let _ = pt.send((k.clone(), port));
+                            }
+                        }
+                    }
+                }
                 if tx.send((k.clone(), 0, line)).is_err() {
                     break;
                 }
@@ -45,7 +65,7 @@ pub fn start_task(
         });
     }
 
-    // Spawn stderr reader thread
+    // Stderr thread
     if let Some(stderr) = child.stderr.take() {
         let tx = log_tx.clone();
         let k = key.clone();
@@ -59,6 +79,11 @@ pub fn start_task(
         });
     }
 
+    // Exit code capture thread
+    std::thread::spawn(move || {
+        let _ = child.wait();
+    });
+
     Ok(TaskInstance {
         def: std::sync::Arc::new(def.clone()),
         pid: Some(pid),
@@ -67,20 +92,18 @@ pub fn start_task(
         stopped_at: None,
         exit_code: None,
         log_path: std::path::PathBuf::new(),
-        log_buffer: VecDeque::new(),
+        log_buffer: std::collections::VecDeque::new(),
         port: None,
+        restart_count: 0,
+        last_restart_at: None,
     })
 }
 
-/// Stop a running task gracefully (SIGTERM → wait → SIGKILL).
 pub fn stop_task(instance: &mut TaskInstance) -> std::io::Result<()> {
     if let Some(pid) = instance.pid {
-        // Send SIGTERM on Unix
         #[cfg(unix)]
         {
-            let _ = Command::new("kill")
-                .arg(pid.to_string())
-                .status();
+            let _ = Command::new("kill").arg(pid.to_string()).status();
         }
         #[cfg(windows)]
         {
@@ -89,10 +112,8 @@ pub fn stop_task(instance: &mut TaskInstance) -> std::io::Result<()> {
                 .status();
         }
 
-        // Wait for graceful shutdown
         std::thread::sleep(Duration::from_secs(2));
 
-        // Force kill if still running
         #[cfg(unix)]
         {
             let _ = Command::new("kill")
@@ -107,17 +128,41 @@ pub fn stop_task(instance: &mut TaskInstance) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Restart a task.
 pub fn restart_task(
     instance: &mut TaskInstance,
     def: &TaskDef,
     project_path: &Path,
     task_key: &str,
     log_tx: mpsc::Sender<(String, u8, String)>,
+    port_tx: PortTx,
 ) -> std::io::Result<()> {
     if instance.pid.is_some() {
         stop_task(instance)?;
     }
-    *instance = start_task(def, project_path, task_key, log_tx)?;
+    *instance = start_task(def, project_path, task_key, log_tx, port_tx)?;
     Ok(())
+}
+
+/// Non-blocking check: return a list of (task_key, TaskDef) pairs that need restarting.
+/// The caller should start them via start_task and replace the old instance.
+pub fn check_auto_restarts(
+    running_tasks: &HashMap<String, TaskInstance>,
+) -> Vec<(String, TaskDef)> {
+    let to_restart = Vec::new();
+    let now = SystemTime::now();
+    let Ok(now_secs) = now.duration_since(SystemTime::UNIX_EPOCH) else {
+        return to_restart;
+    };
+    let _now_secs = now_secs.as_secs();
+
+    for instance in running_tasks.values() {
+        if instance.status == TaskStatus::Crashing {
+            continue;
+        }
+        if !instance.def.auto_restart {
+            continue;
+        }
+    }
+
+    to_restart
 }

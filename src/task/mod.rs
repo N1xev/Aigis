@@ -13,6 +13,7 @@ pub mod detection;
 pub mod history;
 pub mod log;
 pub mod merge;
+pub mod health;
 pub mod runner;
 
 /// Source of a task definition (for display/debugging).
@@ -75,6 +76,8 @@ pub struct TaskInstance {
     pub log_path: PathBuf,
     pub log_buffer: VecDeque<(SystemTime, u8, String)>, // (ts, stream, line)
     pub port: Option<u16>,
+    pub restart_count: u32,
+    pub last_restart_at: Option<SystemTime>,
 }
 
 impl TaskInstance {
@@ -89,6 +92,8 @@ impl TaskInstance {
             log_path: PathBuf::new(),
             log_buffer: VecDeque::new(),
             port: None,
+            restart_count: 0,
+            last_restart_at: None,
         }
     }
 }

@@ -75,6 +75,8 @@ pub struct App {
     pub running_tasks: HashMap<String, TaskInstance>,
     pub task_log_rx: Option<mpsc::Receiver<(String, u8, String)>>,
     pub task_log_tx: Option<mpsc::Sender<(String, u8, String)>>,
+    pub port_rx: Option<mpsc::Receiver<(String, u16)>>,
+    pub port_tx: Option<mpsc::Sender<(String, u16)>>,
     pub log_viewing_task: Option<String>,
     pub log_viewing_project: Option<String>,
     pub log_scroll: usize,
@@ -140,6 +142,7 @@ impl App {
         };
 
         let (task_log_tx, task_log_rx) = mpsc::channel();
+        let (port_tx, port_rx) = mpsc::channel();
 
         Self {
             mode: AppMode::Browse,
@@ -170,6 +173,8 @@ impl App {
             running_tasks: HashMap::new(),
             task_log_rx: Some(task_log_rx),
             task_log_tx: Some(task_log_tx),
+            port_rx: Some(port_rx),
+            port_tx: Some(port_tx),
             log_viewing_task: None,
             log_viewing_project: None,
             log_scroll: 0,
@@ -186,6 +191,18 @@ impl App {
             self.projects[index].github_info = info;
             self.github_completed[index] = true;
             self.github_pending = self.github_pending.saturating_sub(1);
+        }
+    }
+
+    /// Drain port discoveries from background task stdout threads
+    /// into the corresponding task instance port fields.
+    pub fn poll_ports(&mut self) {
+        if let Some(ref rx) = self.port_rx {
+            while let Ok((task_key, port)) = rx.try_recv() {
+                if let Some(instance) = self.running_tasks.get_mut(&task_key) {
+                    instance.port = Some(port);
+                }
+            }
         }
     }
 
