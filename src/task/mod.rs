@@ -15,6 +15,7 @@ pub mod log;
 pub mod merge;
 pub mod health;
 pub mod runner;
+pub mod templates;
 
 /// Source of a task definition (for display/debugging).
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -172,9 +172,22 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
     ])
     .areas(area);
 
+    let list_height = list_area.height.saturating_sub(2) as usize;
+    let total = app.filtered_indices.len();
+    let visible_rows = list_height.max(1);
+
+    let scroll_offset = if total > visible_rows && app.selected_index > visible_rows / 2 {
+        let offset = app.selected_index.saturating_sub(visible_rows / 2);
+        offset.min(total.saturating_sub(visible_rows))
+    } else {
+        0
+    };
+
     let items: Vec<ListItem> = app
         .filtered_indices
         .iter()
+        .skip(scroll_offset)
+        .take(visible_rows)
         .map(|&i| {
             let p = &app.projects[i];
             let name_span = Span::raw(&p.name);
@@ -212,7 +225,8 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
         .highlight_symbol("> ");
 
     let mut list_state = ratatui::widgets::ListState::default();
-    list_state.select(Some(app.selected_index));
+    let display_index = app.selected_index.saturating_sub(scroll_offset);
+    list_state.select(Some(display_index));
     frame.render_stateful_widget(list_widget, list_area, &mut list_state);
 }
 

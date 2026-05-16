@@ -10,6 +10,7 @@ dependencies = [
  "clap",
  "crossterm",
  "dirs",
+ "indoc",
  "ratatui",
  "ratatui-textarea",
  "serde",
