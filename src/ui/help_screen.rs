@@ -55,13 +55,15 @@ pub fn render_help(app: &App, frame: &mut Frame) {
         " Actions",
         Style::new().fg(app.config.theme.muted_color()),
     )));
-    lines.push(key_line(&app.config.theme, "o", "Open project in editor"));
-    lines.push(key_line(&app.config.theme, "s", "Open shell in project dir"));
+    lines.push(key_line(&app.config.theme, "o/Enter", "Open project in editor"));
+    lines.push(key_line(&app.config.theme, "s", "Start selected task"));
+    lines.push(key_line(&app.config.theme, "x", "Stop running task"));
+    lines.push(key_line(&app.config.theme, "r", "Restart running task"));
+    lines.push(key_line(&app.config.theme, "S", "Open shell in project dir"));
     lines.push(key_line(&app.config.theme, "t", "Run project tests"));
     lines.push(key_line(&app.config.theme, "l", "Git log overlay"));
     lines.push(key_line(&app.config.theme, "L", "Open lazygit (external)"));
-    lines.push(key_line(&app.config.theme, "S", "Settings overlay"));
-    lines.push(key_line(&app.config.theme, "Enter", "Open project in editor"));
+    lines.push(key_line(&app.config.theme, "F2", "Settings overlay"));
     lines.push(Line::from(""));
 
     // ── Integrations ──────────────────────────────────────────

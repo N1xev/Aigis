@@ -9,7 +9,7 @@ use crate::docker::ContainerInfo;
 use crate::github::GitHubInfo;
 use crate::tmux_mod::TmuxSession;
 use crate::project::{discover_projects, Project};
-use crate::task::TaskDef;
+use crate::task::{TaskDef, TaskInstance};
 
 #[allow(dead_code)]
 pub enum AppMode {
@@ -38,6 +38,9 @@ pub enum Action {
     DockerStop,
     TmuxAttach,
     TmuxKill,
+    StartTask(String),
+    StopTask(String),
+    RestartTask(String),
 }
 
 pub struct App {
@@ -65,6 +68,9 @@ pub struct App {
     pub docker_enabled: bool,
     pub tmux_enabled: bool,
     pub project_tasks: HashMap<String, Vec<TaskDef>>,
+    pub running_tasks: HashMap<String, TaskInstance>,
+    #[allow(dead_code)]
+    pub task_log_rx: Option<mpsc::Receiver<(u8, String)>>,
 }
 
 impl App {
@@ -149,6 +155,8 @@ impl App {
             docker_enabled: di,
             tmux_enabled: ti,
             project_tasks,
+            running_tasks: HashMap::new(),
+            task_log_rx: None,
         }
     }
 
@@ -160,6 +168,25 @@ impl App {
             self.projects[index].github_info = info;
             self.github_completed[index] = true;
             self.github_pending = self.github_pending.saturating_sub(1);
+        }
+    }
+
+    /// Get the selected project's path as a string key.
+    pub fn selected_project_key(&self) -> Option<String> {
+        if self.filtered_indices.is_empty() {
+            return None;
+        }
+        let real_idx = self.filtered_indices[self.selected_index];
+        Some(self.projects[real_idx].path.to_string_lossy().to_string())
+    }
+
+    /// Get tasks for the selected project.
+    #[allow(dead_code)]
+    pub fn selected_tasks(&self) -> Vec<TaskDef> {
+        if let Some(key) = self.selected_project_key() {
+            self.project_tasks.get(&key).cloned().unwrap_or_default()
+        } else {
+            vec![]
         }
     }
 
@@ -430,6 +457,57 @@ impl App {
                 if self.filtered_indices.is_empty() {
                     return EventResult::Continue;
                 }
+                // Start first idle task for selected project
+                if let Some(key) = self.selected_project_key()
+                    && let Some(tasks) = self.project_tasks.get(&key)
+                {
+                    for task in tasks {
+                        let task_key = format!("{}:{}", key, task.name);
+                        if !self.running_tasks.contains_key(&task_key) {
+                            return EventResult::Action(Action::StartTask(task.name.clone()));
+                        }
+                    }
+                }
+                EventResult::Continue
+            }
+            KeyCode::Char('x') => {
+                if self.filtered_indices.is_empty() {
+                    return EventResult::Continue;
+                }
+                // Stop first running task for selected project
+                if let Some(key) = self.selected_project_key()
+                    && let Some(tasks) = self.project_tasks.get(&key)
+                {
+                    for task in tasks {
+                        let task_key = format!("{}:{}", key, task.name);
+                        if self.running_tasks.contains_key(&task_key) {
+                            return EventResult::Action(Action::StopTask(task.name.clone()));
+                        }
+                    }
+                }
+                EventResult::Continue
+            }
+            KeyCode::Char('r') => {
+                if self.filtered_indices.is_empty() {
+                    return EventResult::Continue;
+                }
+                // Restart first running task for selected project
+                if let Some(key) = self.selected_project_key()
+                    && let Some(tasks) = self.project_tasks.get(&key)
+                {
+                    for task in tasks {
+                        let task_key = format!("{}:{}", key, task.name);
+                        if self.running_tasks.contains_key(&task_key) {
+                            return EventResult::Action(Action::RestartTask(task.name.clone()));
+                        }
+                    }
+                }
+                EventResult::Continue
+            }
+            KeyCode::Char('S') => {
+                if self.filtered_indices.is_empty() {
+                    return EventResult::Continue;
+                }
                 EventResult::Action(Action::OpenShell)
             }
             KeyCode::Char('t') => {
@@ -459,7 +537,7 @@ impl App {
                 self.mode = AppMode::GitLog;
                 EventResult::Continue
             }
-            KeyCode::Char('S') => {
+            KeyCode::F(2) => {
                 self.settings_selection = 0;
                 self.mode = AppMode::Settings;
                 EventResult::Continue

@@ -9,7 +9,7 @@ use ratatui::{
 use crate::app::App;
 use crate::docker::docker_available;
 use crate::github::CiStatus;
-use crate::task::TaskSource;
+use crate::task::{TaskSource, TaskStatus};
 
 pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     if app.filtered_indices.is_empty() {
@@ -115,6 +115,18 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     match tasks {
         Some(task_list) if !task_list.is_empty() => {
             for t in task_list {
+                let task_key = format!("{}:{}", project_path, t.name);
+                let instance = app.running_tasks.get(&task_key);
+                let (status_text, status_color) = match instance {
+                    Some(inst) => match inst.status {
+                        TaskStatus::Running => (" ● RUNNING", Color::Green),
+                        TaskStatus::Failed(_) => (" ✗ FAILED", Color::Red),
+                        TaskStatus::Stopped => (" ■ STOPPED", Color::Yellow),
+                        TaskStatus::Crashing => (" ⚠ CRASHING", Color::Red),
+                        TaskStatus::Idle => (" ○ idle", Color::DarkGray),
+                    },
+                    None => (" ○ idle", Color::DarkGray),
+                };
                 let src = match &t.source {
                     TaskSource::AutoDetected(d) => format!(" [{}]", d),
                     TaskSource::Global => " [global]".to_string(),
@@ -123,12 +135,19 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
                 task_lines.push(Line::from(vec![
                     Span::styled(
                         format!(" {}", t.name),
-                        Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                        Style::new().fg(app.config.theme.accent_color()).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled(" ○ idle", Style::new().fg(Color::DarkGray)),
-                    Span::styled(src, Style::new().fg(Color::DarkGray)),
+                    Span::styled(status_text, Style::new().fg(status_color)),
+                    Span::styled(src, Style::new().fg(app.config.theme.muted_color())),
                 ]));
             }
+            // Show task control hints
+            task_lines.push(Line::from(vec![
+                Span::styled(
+                    "  [s]tart [x]top [r]estart",
+                    Style::new().fg(app.config.theme.muted_color()),
+                ),
+            ]));
         }
         _ => {
             task_lines.push(Line::from(vec![

@@ -188,6 +188,57 @@ fn run(
                                     app.tmux_sessions =
                                         tmux_mod::list_sessions();
                                 }
+                                app::Action::StartTask(ref task_name) => {
+                                    let real_idx = app.filtered_indices
+                                        [app.selected_index];
+                                    let proj_path = &app.projects[real_idx].path;
+                                    let key = proj_path.to_string_lossy().to_string();
+                                    let task_key = format!("{}:{}", key, task_name);
+
+                                    if let Some(tasks) = app.project_tasks.get(&key)
+                                        && let Some(task) = tasks.iter().find(|t| t.name == *task_name)
+                                    {
+                                        match task::runner::start_task(task, proj_path) {
+                                            Ok(instance) => {
+                                                app.running_tasks.insert(task_key, instance);
+                                            }
+                                            Err(e) => {
+                                                eprintln!("Failed to start task: {e}");
+                                            }
+                                        }
+                                    }
+                                }
+                                app::Action::StopTask(ref task_name) => {
+                                    let key = app.selected_project_key().unwrap_or_default();
+                                    let task_key = format!("{}:{}", key, task_name);
+                                    if let Some(mut inst) = app.running_tasks.remove(&task_key) {
+                                        let _ = task::runner::stop_task(&mut inst);
+                                    }
+                                }
+                                app::Action::RestartTask(ref task_name) => {
+                                    let real_idx = app.filtered_indices
+                                        [app.selected_index];
+                                    let proj_path = &app.projects[real_idx].path;
+                                    let key = proj_path.to_string_lossy().to_string();
+                                    let task_key = format!("{}:{}", key, task_name);
+
+                                    if let Some(tasks) = app.project_tasks.get(&key)
+                                        && let Some(task) = tasks.iter().find(|t| t.name == *task_name)
+                                    {
+                                        let mut instance = app.running_tasks.remove(&task_key)
+                                            .unwrap_or_else(|| task::TaskInstance::idle(task.clone()));
+                                        match task::runner::restart_task(
+                                            &mut instance, task, proj_path,
+                                        ) {
+                                            Ok(()) => {
+                                                app.running_tasks.insert(task_key, instance);
+                                            }
+                                            Err(e) => {
+                                                eprintln!("Failed to restart task: {e}");
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             reinit_terminal(terminal)?;
                         }
@@ -203,89 +254,162 @@ fn run(
                         // ── Status bar clicks ────────────────────────
                         let (_, term_height) =
                             size().unwrap_or((80, 24));
-                        if row == term_height.saturating_sub(1) {
-                            if col < 12 {
-                                app.mode = app::AppMode::Search;
-                                app.search_query.clear();
-                                app.update_filter();
-                            } else if col < 22
-                                && !app.filtered_indices.is_empty()
-                            {
-                                let real_idx = app.filtered_indices
-                                    [app.selected_index];
-                                let path =
-                                    app.projects[real_idx].path.clone();
-                                restore_terminal()?;
-                                actions::open_in_editor(
-                                    &path,
-                                    &app.config.editor,
-                                );
-                                reinit_terminal(terminal)?;
-                            } else if col < 33
-                                && !app.filtered_indices.is_empty()
-                            {
-                                let real_idx = app.filtered_indices
-                                    [app.selected_index];
-                                let path =
-                                    app.projects[real_idx].path.clone();
-                                restore_terminal()?;
-                                actions::open_shell(&path);
-                                reinit_terminal(terminal)?;
-                            } else if col < 44
-                                && !app.filtered_indices.is_empty()
-                            {
-                                let real_idx = app.filtered_indices
-                                    [app.selected_index];
-                                let path =
-                                    app.projects[real_idx].path.clone();
-                                restore_terminal()?;
-                                actions::run_tests(&path);
-                                reinit_terminal(terminal)?;
-                            } else if col < 58
-                                && !app.filtered_indices.is_empty()
-                            {
-                                let real_idx = app.filtered_indices
-                                    [app.selected_index];
-                                let path =
-                                    app.projects[real_idx].path.clone();
-                                app.git_branch =
-                                    actions::get_git_branch(&path);
-                                app.git_staged =
-                                    actions::get_staged_files(&path);
-                                app.git_unstaged =
-                                    actions::get_unstaged_files(&path);
-                                app.git_untracked =
-                                    actions::get_untracked_files(&path);
-                                app.git_log_lines =
-                                    actions::get_git_log_lines(
-                                        &path, 30,
+                            if row == term_height.saturating_sub(1) {
+                                if col < 12 {
+                                    app.mode = app::AppMode::Search;
+                                    app.search_query.clear();
+                                    app.update_filter();
+                                } else if col < 22
+                                    && !app.filtered_indices.is_empty()
+                                {
+                                    let real_idx = app.filtered_indices
+                                        [app.selected_index];
+                                    let path =
+                                        app.projects[real_idx].path.clone();
+                                    restore_terminal()?;
+                                    actions::open_in_editor(
+                                        &path,
+                                        &app.config.editor,
                                     );
-                                app.git_log_scroll = 0;
-                                app.mode = app::AppMode::GitLog;
-                            } else if col < 73
-                                && !app.filtered_indices.is_empty()
-                            {
-                                let real_idx = app.filtered_indices
-                                    [app.selected_index];
-                                let path =
-                                    app.projects[real_idx].path.clone();
-                                restore_terminal()?;
-                                actions::open_git_tool(&path);
-                                reinit_terminal(terminal)?;
-                            } else if col < 87 {
-                                app.settings_selection = 0;
-                                app.mode = app::AppMode::Settings;
-                            } else if col < 97 {
-                                app.mode = app::AppMode::Help;
-                            } else if col < 113 {
-                                app.mode = if matches!(app.mode, app::AppMode::Activity) {
-                                    app::AppMode::Browse
+                                    reinit_terminal(terminal)?;
+                                } else if col < 32
+                                    && !app.filtered_indices.is_empty()
+                                {
+                                    // [s] start — dispatch StartTask for first idle task
+                                    let key = app.selected_project_key();
+                                    let _ = key.and_then(|k| {
+                                        app.project_tasks.get(&k).and_then(|tasks| {
+                                            for task in tasks {
+                                                let task_key = format!("{}:{}", k, task.name);
+                                                if !app.running_tasks.contains_key(&task_key) {
+                                                    let proj_path = app.projects[app.filtered_indices[app.selected_index]].path.clone();
+                                                    restore_terminal().ok()?;
+                                                    if let Ok(instance) = task::runner::start_task(
+                                                        task, &proj_path,
+                                                    ) {
+                                                        app.running_tasks.insert(task_key, instance);
+                                                    }
+                                                    reinit_terminal(terminal).ok()?;
+                                                    return Some(());
+                                                }
+                                            }
+                                            None
+                                        })
+                                    });
+                                } else if col < 42
+                                    && !app.filtered_indices.is_empty()
+                                {
+                                    // [x] stop — stop first running task
+                                    let key = app.selected_project_key();
+                                    let _ = key.and_then(|k| {
+                                        app.project_tasks.get(&k).and_then(|tasks| {
+                                            for task in tasks {
+                                                let task_key = format!("{}:{}", k, task.name);
+                                                if app.running_tasks.contains_key(&task_key) {
+                                                    restore_terminal().ok()?;
+                                                    if let Some(mut inst) = app.running_tasks.remove(&task_key) {
+                                                        let _ = task::runner::stop_task(&mut inst);
+                                                    }
+                                                    reinit_terminal(terminal).ok()?;
+                                                    return Some(());
+                                                }
+                                            }
+                                            None
+                                        })
+                                    });
+                                } else if col < 54
+                                    && !app.filtered_indices.is_empty()
+                                {
+                                    // [r] restart — restart first running task
+                                    let key = app.selected_project_key();
+                                    let _ = key.and_then(|k| {
+                                        app.project_tasks.get(&k).and_then(|tasks| {
+                                            for task in tasks {
+                                                let task_key = format!("{}:{}", k, task.name);
+                                                if app.running_tasks.contains_key(&task_key) {
+                                                    let proj_path = app.projects[app.filtered_indices[app.selected_index]].path.clone();
+                                                    let task_name = task.name.clone();
+                                                    let tdef = &app.project_tasks[&k].iter().find(|t| t.name == *task_name).cloned();
+                                                    restore_terminal().ok()?;
+                                                    if let Some(def) = tdef {
+                                                        let mut instance = app.running_tasks.remove(&task_key)
+                                                            .unwrap_or_else(|| task::TaskInstance::idle(def.clone()));
+                                                        if task::runner::restart_task(&mut instance, def, &proj_path).is_ok() {
+                                                            app.running_tasks.insert(task_key, instance);
+                                                        }
+                                                    }
+                                                    reinit_terminal(terminal).ok()?;
+                                                    return Some(());
+                                                }
+                                            }
+                                            None
+                                        })
+                                    });
+                                } else if col < 64
+                                    && !app.filtered_indices.is_empty()
+                                {
+                                    let real_idx = app.filtered_indices
+                                        [app.selected_index];
+                                    let path =
+                                        app.projects[real_idx].path.clone();
+                                    restore_terminal()?;
+                                    actions::open_shell(&path);
+                                    reinit_terminal(terminal)?;
+                                } else if col < 74
+                                    && !app.filtered_indices.is_empty()
+                                {
+                                    let real_idx = app.filtered_indices
+                                        [app.selected_index];
+                                    let path =
+                                        app.projects[real_idx].path.clone();
+                                    restore_terminal()?;
+                                    actions::run_tests(&path);
+                                    reinit_terminal(terminal)?;
+                                } else if col < 86
+                                    && !app.filtered_indices.is_empty()
+                                {
+                                    let real_idx = app.filtered_indices
+                                        [app.selected_index];
+                                    let path =
+                                        app.projects[real_idx].path.clone();
+                                    app.git_branch =
+                                        actions::get_git_branch(&path);
+                                    app.git_staged =
+                                        actions::get_staged_files(&path);
+                                    app.git_unstaged =
+                                        actions::get_unstaged_files(&path);
+                                    app.git_untracked =
+                                        actions::get_untracked_files(&path);
+                                    app.git_log_lines =
+                                        actions::get_git_log_lines(
+                                            &path, 30,
+                                        );
+                                    app.git_log_scroll = 0;
+                                    app.mode = app::AppMode::GitLog;
+                                } else if col < 98
+                                    && !app.filtered_indices.is_empty()
+                                {
+                                    let real_idx = app.filtered_indices
+                                        [app.selected_index];
+                                    let path =
+                                        app.projects[real_idx].path.clone();
+                                    restore_terminal()?;
+                                    actions::open_git_tool(&path);
+                                    reinit_terminal(terminal)?;
+                                } else if col < 112 {
+                                    app.settings_selection = 0;
+                                    app.mode = app::AppMode::Settings;
+                                } else if col < 122 {
+                                    app.mode = app::AppMode::Help;
+                                } else if col < 138 {
+                                    app.mode = if matches!(app.mode, app::AppMode::Activity) {
+                                        app::AppMode::Browse
+                                    } else {
+                                        app::AppMode::Activity
+                                    };
                                 } else {
-                                    app::AppMode::Activity
-                                };
-                            } else {
-                                return Ok(());
-                            }
+                                    return Ok(());
+                                }
                             continue;
                         }
 

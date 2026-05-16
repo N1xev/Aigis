@@ -234,7 +234,10 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
     } else {
         spans.extend(btn("/", "search"));
         spans.extend(btn("o", "open"));
-        spans.extend(btn("s", "shell"));
+        spans.extend(btn("s", "start"));
+        spans.extend(btn("x", "stop"));
+        spans.extend(btn("r", "restart"));
+        spans.extend(btn("S", "shell"));
         spans.extend(btn("t", "tests"));
         spans.extend(btn("l", "git-log"));
         spans.extend(btn("L", "lazygit"));
@@ -243,7 +246,7 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
             spans.extend(btn("Ctrl+r", "restart"));
             spans.extend(btn("Ctrl+s", "stop"));
         }
-        spans.extend(btn("S", "settings"));
+        spans.extend(btn("F2", "settings"));
         spans.extend(btn("?", "help"));
         spans.extend(btn("Tab", "activity"));
         spans.push(Span::styled(" [q] quit", Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD)));

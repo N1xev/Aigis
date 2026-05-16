@@ -1,5 +1,5 @@
-// Unused items are forward-looking for Phase T2/T3 (process spawning,
-// log capture, task lifecycle).
+// Forward-looking fields/variants for Phases T3-T5 (process exit code,
+// log capture/persistence, auto-restart cycle).
 #![allow(dead_code)]
 
 use std::collections::VecDeque;
@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod detection;
 pub mod merge;
+pub mod runner;
 
 /// Source of a task definition (for display/debugging).
 #[derive(Debug, Clone, Serialize, Deserialize)]
