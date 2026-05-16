@@ -80,6 +80,7 @@ fn run(
 ) -> std::io::Result<()> {
     loop {
         app.poll_github();
+        app.poll_task_logs();
         terminal.draw(|f| ui::render(app, f))?;
 
         if crossterm::event::poll(Duration::from_millis(250))? {
@@ -198,7 +199,8 @@ fn run(
                                     if let Some(tasks) = app.project_tasks.get(&key)
                                         && let Some(task) = tasks.iter().find(|t| t.name == *task_name)
                                     {
-                                        match task::runner::start_task(task, proj_path) {
+                                        let tx = app.task_log_tx.clone().unwrap();
+                                        match task::runner::start_task(task, proj_path, &task_key, tx) {
                                             Ok(instance) => {
                                                 app.running_tasks.insert(task_key, instance);
                                             }
@@ -227,8 +229,9 @@ fn run(
                                     {
                                         let mut instance = app.running_tasks.remove(&task_key)
                                             .unwrap_or_else(|| task::TaskInstance::idle(task.clone()));
+                                        let tx = app.task_log_tx.clone().unwrap();
                                         match task::runner::restart_task(
-                                            &mut instance, task, proj_path,
+                                            &mut instance, task, proj_path, &task_key, tx,
                                         ) {
                                             Ok(()) => {
                                                 app.running_tasks.insert(task_key, instance);
@@ -284,8 +287,9 @@ fn run(
                                                 if !app.running_tasks.contains_key(&task_key) {
                                                     let proj_path = app.projects[app.filtered_indices[app.selected_index]].path.clone();
                                                     restore_terminal().ok()?;
+                                                    let tx = app.task_log_tx.clone().unwrap();
                                                     if let Ok(instance) = task::runner::start_task(
-                                                        task, &proj_path,
+                                                        task, &proj_path, &task_key, tx,
                                                     ) {
                                                         app.running_tasks.insert(task_key, instance);
                                                     }
@@ -334,7 +338,8 @@ fn run(
                                                     if let Some(def) = tdef {
                                                         let mut instance = app.running_tasks.remove(&task_key)
                                                             .unwrap_or_else(|| task::TaskInstance::idle(def.clone()));
-                                                        if task::runner::restart_task(&mut instance, def, &proj_path).is_ok() {
+                                                        let tx = app.task_log_tx.clone().unwrap();
+                                                    if task::runner::restart_task(&mut instance, def, &proj_path, &task_key, tx).is_ok() {
                                                             app.running_tasks.insert(task_key, instance);
                                                         }
                                                     }

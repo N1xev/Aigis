@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::sync::mpsc;
+use std::time::SystemTime;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
@@ -11,15 +12,16 @@ use crate::tmux_mod::TmuxSession;
 use crate::project::{discover_projects, Project};
 use crate::task::{TaskDef, TaskInstance};
 
-#[allow(dead_code)]
 pub enum AppMode {
     Browse,
     Search,
+    #[allow(dead_code)]
     Detail,
     Help,
     Activity,
     GitLog,
     Settings,
+    LogView,
 }
 
 pub enum EventResult {
@@ -69,8 +71,12 @@ pub struct App {
     pub tmux_enabled: bool,
     pub project_tasks: HashMap<String, Vec<TaskDef>>,
     pub running_tasks: HashMap<String, TaskInstance>,
-    #[allow(dead_code)]
-    pub task_log_rx: Option<mpsc::Receiver<(u8, String)>>,
+    pub task_log_rx: Option<mpsc::Receiver<(String, u8, String)>>,
+    pub task_log_tx: Option<mpsc::Sender<(String, u8, String)>>,
+    pub log_viewing_task: Option<String>,
+    pub log_viewing_project: Option<String>,
+    pub log_scroll: usize,
+    pub log_follow: bool,
 }
 
 impl App {
@@ -130,6 +136,8 @@ impl App {
             map
         };
 
+        let (task_log_tx, task_log_rx) = mpsc::channel();
+
         Self {
             mode: AppMode::Browse,
             config,
@@ -156,7 +164,12 @@ impl App {
             tmux_enabled: ti,
             project_tasks,
             running_tasks: HashMap::new(),
-            task_log_rx: None,
+            task_log_rx: Some(task_log_rx),
+            task_log_tx: Some(task_log_tx),
+            log_viewing_task: None,
+            log_viewing_project: None,
+            log_scroll: 0,
+            log_follow: true,
         }
     }
 
@@ -168,6 +181,21 @@ impl App {
             self.projects[index].github_info = info;
             self.github_completed[index] = true;
             self.github_pending = self.github_pending.saturating_sub(1);
+        }
+    }
+
+    /// Drain log lines from background task threads into the corresponding
+    /// task instance log buffers. Should be called each frame.
+    pub fn poll_task_logs(&mut self) {
+        if let Some(ref rx) = self.task_log_rx {
+            while let Ok((task_key, stream, text)) = rx.try_recv() {
+                if let Some(instance) = self.running_tasks.get_mut(&task_key) {
+                    instance.log_buffer.push_back((SystemTime::now(), stream, text));
+                    if instance.log_buffer.len() > 2000 {
+                        instance.log_buffer.pop_front();
+                    }
+                }
+            }
         }
     }
 
@@ -206,6 +234,7 @@ impl App {
             AppMode::Activity => self.handle_activity_key(key),
             AppMode::GitLog => self.handle_git_log_key(key),
             AppMode::Settings => self.handle_settings_key(key),
+            AppMode::LogView => self.handle_log_view_key(key),
             _ => self.handle_browse_key(key),
         }
     }
@@ -402,6 +431,35 @@ impl App {
         }
     }
 
+    fn handle_log_view_key(&mut self, key: KeyEvent) -> EventResult {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.mode = AppMode::Browse;
+                self.log_viewing_task = None;
+                self.log_viewing_project = None;
+                EventResult::Continue
+            }
+            KeyCode::Up => {
+                self.log_follow = false;
+                self.log_scroll = self.log_scroll.saturating_add(1);
+                EventResult::Continue
+            }
+            KeyCode::Down => {
+                self.log_follow = false;
+                self.log_scroll = self.log_scroll.saturating_sub(1);
+                EventResult::Continue
+            }
+            KeyCode::Char('f') => {
+                self.log_follow = !self.log_follow;
+                if self.log_follow {
+                    self.log_scroll = 0;
+                }
+                EventResult::Continue
+            }
+            _ => EventResult::Continue,
+        }
+    }
+
     fn handle_browse_key(&mut self, key: KeyEvent) -> EventResult {
         match key.code {
             KeyCode::Tab => {
@@ -527,12 +585,32 @@ impl App {
                     return EventResult::Continue;
                 }
                 let real_index = self.filtered_indices[self.selected_index];
-                let path = self.projects[real_index].path.clone();
-                self.git_branch = crate::actions::get_git_branch(&path);
-                self.git_staged = crate::actions::get_staged_files(&path);
-                self.git_unstaged = crate::actions::get_unstaged_files(&path);
-                self.git_untracked = crate::actions::get_untracked_files(&path);
-                self.git_log_lines = crate::actions::get_git_log_lines(&path, 30);
+                let project = &self.projects[real_index];
+                let key = project.path.to_string_lossy().to_string();
+
+                // If a task is running for this project, open log overlay
+                if let Some(tasks) = self.project_tasks.get(&key)
+                    && let Some(task) = tasks.iter().find(|t| {
+                        let tk = format!("{}:{}", key, t.name);
+                        self.running_tasks.contains_key(&tk)
+                    })
+                {
+        self.log_viewing_task = Some(task.name.clone());
+        // Store the project path (used as key in running_tasks map), not the display name
+        self.log_viewing_project = Some(key.clone());
+        self.log_scroll = 0;
+        self.log_follow = true;
+        self.mode = AppMode::LogView;
+        return EventResult::Continue;
+                }
+
+                // No running task: open git log instead
+                let path = &project.path;
+                self.git_branch = crate::actions::get_git_branch(path);
+                self.git_staged = crate::actions::get_staged_files(path);
+                self.git_unstaged = crate::actions::get_unstaged_files(path);
+                self.git_untracked = crate::actions::get_untracked_files(path);
+                self.git_log_lines = crate::actions::get_git_log_lines(path, 30);
                 self.git_log_scroll = 0;
                 self.mode = AppMode::GitLog;
                 EventResult::Continue

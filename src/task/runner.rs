@@ -8,7 +8,13 @@ use std::time::{Duration, SystemTime};
 use super::{TaskDef, TaskInstance, TaskStatus};
 
 /// Start a task and return a running instance.
-pub fn start_task(def: &TaskDef, project_path: &Path) -> std::io::Result<TaskInstance> {
+/// `task_key` is used to tag log lines so they can be routed to the correct buffer.
+pub fn start_task(
+    def: &TaskDef,
+    project_path: &Path,
+    task_key: &str,
+    log_tx: mpsc::Sender<(String, u8, String)>,
+) -> std::io::Result<TaskInstance> {
     let mut cmd = Command::new(&def.command);
     cmd.args(&def.args)
         .current_dir(project_path)
@@ -18,17 +24,16 @@ pub fn start_task(def: &TaskDef, project_path: &Path) -> std::io::Result<TaskIns
     let mut child = cmd.spawn()?;
     let pid = child.id();
     let started_at = SystemTime::now();
-
-    // Channel for log lines from background threads
-    let (log_tx, _log_rx) = mpsc::channel::<(u8, String)>();
+    let key = task_key.to_string();
 
     // Spawn stdout reader thread
     if let Some(stdout) = child.stdout.take() {
         let tx = log_tx.clone();
+        let k = key.clone();
         std::thread::spawn(move || {
             let reader = BufReader::new(stdout);
             for line in reader.lines().map_while(Result::ok) {
-                if tx.send((0, line)).is_err() {
+                if tx.send((k.clone(), 0, line)).is_err() {
                     break;
                 }
             }
@@ -38,10 +43,11 @@ pub fn start_task(def: &TaskDef, project_path: &Path) -> std::io::Result<TaskIns
     // Spawn stderr reader thread
     if let Some(stderr) = child.stderr.take() {
         let tx = log_tx.clone();
+        let k = key.clone();
         std::thread::spawn(move || {
             let reader = BufReader::new(stderr);
             for line in reader.lines().map_while(Result::ok) {
-                if tx.send((1, line)).is_err() {
+                if tx.send((k.clone(), 1, line)).is_err() {
                     break;
                 }
             }
@@ -101,10 +107,12 @@ pub fn restart_task(
     instance: &mut TaskInstance,
     def: &TaskDef,
     project_path: &Path,
+    task_key: &str,
+    log_tx: mpsc::Sender<(String, u8, String)>,
 ) -> std::io::Result<()> {
     if instance.pid.is_some() {
         stop_task(instance)?;
     }
-    *instance = start_task(def, project_path)?;
+    *instance = start_task(def, project_path, task_key, log_tx)?;
     Ok(())
 }

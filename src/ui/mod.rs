@@ -12,6 +12,7 @@ mod activity_pane;
 mod detail_pane;
 mod git_log_pane;
 mod help_screen;
+mod log_overlay;
 mod settings_pane;
 
 /// Render the application UI into the given frame.
@@ -100,6 +101,11 @@ pub fn render(app: &App, frame: &mut Frame) {
     // ── Settings overlay ─────────────────────────────────────
     if matches!(app.mode, crate::app::AppMode::Settings) {
         settings_pane::render_settings(app, frame);
+    }
+
+    // ── Log overlay ──────────────────────────────────────────
+    if matches!(app.mode, crate::app::AppMode::LogView) {
+        log_overlay::render_log_overlay(app, frame, app.log_scroll, app.log_follow);
     }
 }
 
@@ -239,7 +245,22 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
         spans.extend(btn("r", "restart"));
         spans.extend(btn("S", "shell"));
         spans.extend(btn("t", "tests"));
-        spans.extend(btn("l", "git-log"));
+
+        // Check if selected project has a running task
+        let has_running_task = app.selected_project_key().and_then(|key| {
+            app.project_tasks.get(&key).map(|tasks| {
+                tasks.iter().any(|t| {
+                    let tk = format!("{}:{}", key, t.name);
+                    app.running_tasks.contains_key(&tk)
+                })
+            })
+        }).unwrap_or(false);
+
+        if has_running_task {
+            spans.extend(btn("l", "logs"));
+        } else {
+            spans.extend(btn("l", "git-log"));
+        }
         spans.extend(btn("L", "lazygit"));
         if crate::docker::docker_available() {
             spans.extend(btn("Ctrl+l", "logs"));
