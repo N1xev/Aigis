@@ -8,6 +8,7 @@ pub struct ContainerInfo {
     pub id: String,
     pub name: String,
     pub image: String,
+    #[allow(dead_code)]
     pub ports: String,
     pub status: String,
 }

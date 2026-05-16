@@ -17,6 +17,7 @@ pub struct GitStatus {
 #[derive(Debug, Clone)]
 pub struct CommitInfo {
     pub message: String,
+    #[allow(dead_code)]
     pub author: String,
     pub time_ago: String,
     pub hash: String,

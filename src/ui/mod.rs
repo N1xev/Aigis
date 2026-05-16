@@ -245,6 +245,7 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
         spans.extend(btn("Enter", "confirm"));
     } else {
         spans.extend(btn("/", "search"));
+        spans.push(Span::styled(" [←][→] task", Style::new().fg(theme.muted_color())));
         spans.extend(btn("o", "open"));
         spans.extend(btn("s", "start"));
         spans.extend(btn("x", "stop"));

@@ -67,6 +67,7 @@ pub struct App {
     pub git_unstaged: Vec<String>,
     pub git_untracked: Vec<String>,
     pub settings_selection: usize,
+    pub task_selected_index: usize,
     pub github_enabled: bool,
     pub docker_enabled: bool,
     pub tmux_enabled: bool,
@@ -161,6 +162,7 @@ impl App {
             git_unstaged: Vec::new(),
             git_untracked: Vec::new(),
             settings_selection: 0,
+            task_selected_index: 0,
             github_enabled: gi,
             docker_enabled: di,
             tmux_enabled: ti,
@@ -537,53 +539,32 @@ impl App {
                 EventResult::Action(Action::OpenEditor)
             }
             KeyCode::Char('s') => {
-                if self.filtered_indices.is_empty() {
-                    return EventResult::Continue;
-                }
-                // Start first idle task for selected project
+                if self.filtered_indices.is_empty() { return EventResult::Continue; }
                 if let Some(key) = self.selected_project_key()
                     && let Some(tasks) = self.project_tasks.get(&key)
+                    && self.task_selected_index < tasks.len()
                 {
-                    for task in tasks {
-                        let task_key = format!("{}:{}", key, task.name);
-                        if !self.running_tasks.contains_key(&task_key) {
-                            return EventResult::Action(Action::StartTask(task.name.clone()));
-                        }
-                    }
+                    return EventResult::Action(Action::StartTask(tasks[self.task_selected_index].name.clone()));
                 }
                 EventResult::Continue
             }
             KeyCode::Char('x') => {
-                if self.filtered_indices.is_empty() {
-                    return EventResult::Continue;
-                }
-                // Stop first running task for selected project
+                if self.filtered_indices.is_empty() { return EventResult::Continue; }
                 if let Some(key) = self.selected_project_key()
                     && let Some(tasks) = self.project_tasks.get(&key)
+                    && self.task_selected_index < tasks.len()
                 {
-                    for task in tasks {
-                        let task_key = format!("{}:{}", key, task.name);
-                        if self.running_tasks.contains_key(&task_key) {
-                            return EventResult::Action(Action::StopTask(task.name.clone()));
-                        }
-                    }
+                    return EventResult::Action(Action::StopTask(tasks[self.task_selected_index].name.clone()));
                 }
                 EventResult::Continue
             }
             KeyCode::Char('r') => {
-                if self.filtered_indices.is_empty() {
-                    return EventResult::Continue;
-                }
-                // Restart first running task for selected project
+                if self.filtered_indices.is_empty() { return EventResult::Continue; }
                 if let Some(key) = self.selected_project_key()
                     && let Some(tasks) = self.project_tasks.get(&key)
+                    && self.task_selected_index < tasks.len()
                 {
-                    for task in tasks {
-                        let task_key = format!("{}:{}", key, task.name);
-                        if self.running_tasks.contains_key(&task_key) {
-                            return EventResult::Action(Action::RestartTask(task.name.clone()));
-                        }
-                    }
+                    return EventResult::Action(Action::RestartTask(tasks[self.task_selected_index].name.clone()));
                 }
                 EventResult::Continue
             }
@@ -615,18 +596,19 @@ impl App {
 
                 // If a task is running for this project, open log overlay
                 if let Some(tasks) = self.project_tasks.get(&key)
-                    && let Some(task) = tasks.iter().find(|t| {
-                        let tk = format!("{}:{}", key, t.name);
-                        self.running_tasks.contains_key(&tk)
-                    })
+                    && self.task_selected_index < tasks.len()
                 {
-        self.log_viewing_task = Some(task.name.clone());
-        // Store the project path (used as key in running_tasks map), not the display name
-        self.log_viewing_project = Some(key.clone());
-        self.log_scroll = 0;
-        self.log_follow = true;
-        self.mode = AppMode::LogView;
-        return EventResult::Continue;
+                    let task = &tasks[self.task_selected_index];
+                    let tk = format!("{}:{}", key, task.name);
+                    if self.running_tasks.contains_key(&tk) {
+                        self.log_viewing_task = Some(task.name.clone());
+                        // Store the project path (used as key in running_tasks map), not the display name
+                        self.log_viewing_project = Some(key.clone());
+                        self.log_scroll = 0;
+                        self.log_follow = true;
+                        self.mode = AppMode::LogView;
+                        return EventResult::Continue;
+                    }
                 }
 
                 // No running task: open git log instead
@@ -644,20 +626,38 @@ impl App {
                 if self.filtered_indices.is_empty() {
                     return EventResult::Continue;
                 }
-                if let Some(proj) = self.selected_project_key() {
-                    let tasks = self.selected_tasks();
-                    if let Some(task) = tasks.first() {
-                        self.log_viewing_project = Some(proj);
-                        self.log_viewing_task = Some(task.name.clone());
-                        self.history_scroll = 0;
-                        self.mode = AppMode::History;
-                    }
+                if let Some(key) = self.selected_project_key()
+                    && let Some(tasks) = self.project_tasks.get(&key)
+                    && self.task_selected_index < tasks.len()
+                {
+                    self.log_viewing_project = Some(key);
+                    self.log_viewing_task = Some(tasks[self.task_selected_index].name.clone());
+                    self.history_scroll = 0;
+                    self.mode = AppMode::History;
                 }
                 EventResult::Continue
             }
             KeyCode::F(2) => {
                 self.settings_selection = 0;
                 self.mode = AppMode::Settings;
+                EventResult::Continue
+            }
+            KeyCode::Right => {
+                if let Some(key) = self.selected_project_key()
+                    && let Some(tasks) = self.project_tasks.get(&key)
+                    && !tasks.is_empty()
+                {
+                    self.task_selected_index = (self.task_selected_index + 1) % tasks.len();
+                }
+                EventResult::Continue
+            }
+            KeyCode::Left => {
+                if let Some(key) = self.selected_project_key()
+                    && let Some(tasks) = self.project_tasks.get(&key)
+                    && !tasks.is_empty()
+                {
+                    self.task_selected_index = self.task_selected_index.saturating_sub(1);
+                }
                 EventResult::Continue
             }
             KeyCode::Up => {
@@ -669,6 +669,7 @@ impl App {
                 } else {
                     self.selected_index -= 1;
                 }
+                self.task_selected_index = 0;
                 EventResult::Continue
             }
             KeyCode::Down => {
@@ -676,6 +677,7 @@ impl App {
                     return EventResult::Continue;
                 }
                 self.selected_index = (self.selected_index + 1) % self.filtered_indices.len();
+                self.task_selected_index = 0;
                 EventResult::Continue
             }
             _ => EventResult::Continue,

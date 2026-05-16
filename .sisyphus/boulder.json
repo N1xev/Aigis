@@ -6,7 +6,8 @@
   ],
   "plan_name": "aigis-task-runner",
   "agent": "atlas",
-  "current_phase": 3,
-  "completed_phases": [0, 1, 2],
+  "current_phase": 4,
+  "completed_phases": [0, 1, 2, 3],
+  "progress": "T1-T4 complete. Task detection, lifecycle, logs, history done."
   "progress": "Starting T1: Task auto-detection + merge logic + config schema"
 }
