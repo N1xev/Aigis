@@ -15,8 +15,13 @@ pub fn start_task(
     task_key: &str,
     log_tx: mpsc::Sender<(String, u8, String)>,
 ) -> std::io::Result<TaskInstance> {
-    let mut cmd = Command::new(&def.command);
-    cmd.args(&def.args)
+    let parts: Vec<&str> = def.command.split_whitespace().collect();
+    let program = parts.first().copied().unwrap_or(&def.command);
+    let cmd_args: Vec<&str> = parts[1..].to_vec();
+
+    let mut cmd = Command::new(program);
+    let all_args: Vec<&str> = cmd_args.iter().copied().chain(def.args.iter().map(|s| s.as_str())).collect();
+    cmd.args(&all_args)
         .current_dir(project_path)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
