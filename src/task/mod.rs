@@ -10,6 +10,8 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 
 pub mod detection;
+pub mod history;
+pub mod log;
 pub mod merge;
 pub mod runner;
 

@@ -22,6 +22,7 @@ pub enum AppMode {
     GitLog,
     Settings,
     LogView,
+    History,
 }
 
 pub enum EventResult {
@@ -77,6 +78,7 @@ pub struct App {
     pub log_viewing_project: Option<String>,
     pub log_scroll: usize,
     pub log_follow: bool,
+    pub history_scroll: usize,
 }
 
 impl App {
@@ -170,6 +172,7 @@ impl App {
             log_viewing_project: None,
             log_scroll: 0,
             log_follow: true,
+            history_scroll: 0,
         }
     }
 
@@ -235,6 +238,7 @@ impl App {
             AppMode::GitLog => self.handle_git_log_key(key),
             AppMode::Settings => self.handle_settings_key(key),
             AppMode::LogView => self.handle_log_view_key(key),
+            AppMode::History => self.handle_history_key(key),
             _ => self.handle_browse_key(key),
         }
     }
@@ -431,6 +435,27 @@ impl App {
         }
     }
 
+    fn handle_history_key(&mut self, key: KeyEvent) -> EventResult {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.mode = AppMode::Browse;
+                self.log_viewing_task = None;
+                self.log_viewing_project = None;
+                self.history_scroll = 0;
+                EventResult::Continue
+            }
+            KeyCode::Up => {
+                self.history_scroll = self.history_scroll.saturating_add(1);
+                EventResult::Continue
+            }
+            KeyCode::Down => {
+                self.history_scroll = self.history_scroll.saturating_sub(1);
+                EventResult::Continue
+            }
+            _ => EventResult::Continue,
+        }
+    }
+
     fn handle_log_view_key(&mut self, key: KeyEvent) -> EventResult {
         match key.code {
             KeyCode::Esc | KeyCode::Char('q') => {
@@ -613,6 +638,21 @@ impl App {
                 self.git_log_lines = crate::actions::get_git_log_lines(path, 30);
                 self.git_log_scroll = 0;
                 self.mode = AppMode::GitLog;
+                EventResult::Continue
+            }
+            KeyCode::Char('h') => {
+                if self.filtered_indices.is_empty() {
+                    return EventResult::Continue;
+                }
+                if let Some(proj) = self.selected_project_key() {
+                    let tasks = self.selected_tasks();
+                    if let Some(task) = tasks.first() {
+                        self.log_viewing_project = Some(proj);
+                        self.log_viewing_task = Some(task.name.clone());
+                        self.history_scroll = 0;
+                        self.mode = AppMode::History;
+                    }
+                }
                 EventResult::Continue
             }
             KeyCode::F(2) => {

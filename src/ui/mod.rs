@@ -12,6 +12,7 @@ mod activity_pane;
 mod detail_pane;
 mod git_log_pane;
 mod help_screen;
+mod history_pane;
 mod log_overlay;
 mod settings_pane;
 
@@ -106,6 +107,11 @@ pub fn render(app: &App, frame: &mut Frame) {
     // ── Log overlay ──────────────────────────────────────────
     if matches!(app.mode, crate::app::AppMode::LogView) {
         log_overlay::render_log_overlay(app, frame, app.log_scroll, app.log_follow);
+    }
+
+    // ── History overlay ──────────────────────────────────────
+    if matches!(app.mode, crate::app::AppMode::History) {
+        history_pane::render_history(app, frame);
     }
 }
 

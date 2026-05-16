@@ -215,6 +215,38 @@ fn run(
                                     let task_key = format!("{}:{}", key, task_name);
                                     if let Some(mut inst) = app.running_tasks.remove(&task_key) {
                                         let _ = task::runner::stop_task(&mut inst);
+                                        // Save logs and history
+                                        if let Some(started) = inst.started_at {
+                                            let log_path = task::log::log_path(&key, task_name, &started);
+                                            for (_ts, stream, text) in &inst.log_buffer {
+                                                let _ = task::log::append_log(&log_path, *stream, text);
+                                            }
+                                            let started_str = chrono::DateTime::<chrono::Utc>::from(started)
+                                                .format("%Y-%m-%dT%H:%M:%S")
+                                                .to_string();
+                                            let stopped_str = inst.stopped_at.map(|t| {
+                                                chrono::DateTime::<chrono::Utc>::from(t)
+                                                    .format("%Y-%m-%dT%H:%M:%S")
+                                                    .to_string()
+                                            });
+                                            let dur = match (inst.started_at, inst.stopped_at) {
+                                                (Some(start), Some(stop)) => {
+                                                    stop.duration_since(start).ok().map(|d| d.as_secs())
+                                                }
+                                                _ => None,
+                                            };
+                                            let run = task::history::TaskRun {
+                                                project_key: key.clone(),
+                                                task_name: task_name.clone(),
+                                                started_at: started_str,
+                                                stopped_at: stopped_str,
+                                                duration_secs: dur,
+                                                exit_code: inst.exit_code,
+                                                status: if inst.exit_code == Some(0) { "completed".into() } else { "killed".into() },
+                                                log_path: log_path.to_string_lossy().to_string(),
+                                            };
+                                            let _ = task::history::save_run(&run);
+                                        }
                                     }
                                 }
                                 app::Action::RestartTask(ref task_name) => {
