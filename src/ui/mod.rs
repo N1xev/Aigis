@@ -56,7 +56,7 @@ pub fn render(app: &App, frame: &mut Frame) {
             format!("  Search: /{}", app.search_query)
         };
         let search_bar = Paragraph::new(search_text)
-            .style(Style::new().bg(Color::Blue).fg(Color::White));
+            .style(Style::new().bg(app.config.theme.accent_color()).fg(app.config.theme.text_color()));
         frame.render_widget(search_bar, search_area);
     }
 
@@ -86,6 +86,7 @@ pub fn render(app: &App, frame: &mut Frame) {
     // ── Git log overlay ──────────────────────────────────────
     if matches!(app.mode, crate::app::AppMode::GitLog) {
         git_log_pane::render_git_log(
+            app,
             app.git_branch.as_deref(),
             &app.git_staged,
             &app.git_unstaged,
@@ -122,11 +123,11 @@ fn render_header(app: &App, area: Rect, frame: &mut Frame) {
             app.filtered_indices.len(),
             app.projects.len()
         ))
-        .style(Style::new().fg(Color::DarkGray))
+        .style(Style::new().fg(app.config.theme.muted_color()))
         .alignment(Alignment::Right)
     } else {
         Paragraph::new(format!("{} projects", app.projects.len()))
-            .style(Style::new().fg(Color::DarkGray))
+            .style(Style::new().fg(app.config.theme.muted_color()))
             .alignment(Alignment::Right)
     };
     frame.render_widget(count_label, header_right);
@@ -141,7 +142,7 @@ fn render_empty(app: &App, area: Rect, frame: &mut Frame) {
         "No matching projects"
     };
     let empty_msg = Paragraph::new(msg)
-        .style(Style::new().fg(Color::DarkGray))
+        .style(Style::new().fg(app.config.theme.muted_color()))
         .alignment(Alignment::Center);
     frame.render_widget(empty_msg, area);
 }
@@ -160,21 +161,19 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
         .iter()
         .map(|&i| {
             let p = &app.projects[i];
-            let indent = "  ".repeat(p.depth.saturating_sub(1));
-            let display_name = format!("{}{}", indent, p.display_path);
-            let name_span = Span::raw(display_name.clone());
+            let name_span = Span::raw(&p.name);
             let branch_span = match &p.git_status {
                 Some(gs) => {
                     let color = app.config.theme.branch_color(gs.untracked > 0, gs.dirty);
                     Span::styled(format!("  {}", gs.branch), Style::new().fg(color))
                 }
-                None => Span::styled("  ?", Style::new().fg(Color::DarkGray)),
+                None => Span::styled("  ?", Style::new().fg(app.config.theme.muted_color())),
             };
             let pr_span = match &p.github_info {
                 Some(info) if info.pr_count.is_some_and(|c| c > 0) => {
                     Span::styled(
                         format!(" PR:{}", info.pr_count.unwrap()),
-                        Style::new().fg(Color::Magenta),
+                        Style::new().fg(app.config.theme.accent_color()),
                     )
                 }
                 _ => Span::raw(""),
@@ -185,7 +184,7 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
 
     let list = Block::bordered()
         .title("Projects")
-        .style(Style::new().fg(Color::White));
+        .style(Style::new().fg(app.config.theme.text_color()));
 
     let list_widget = List::new(items)
         .block(list)
@@ -215,23 +214,42 @@ fn render_detail_pane(app: &App, area: Rect, frame: &mut Frame) {
 // ── Status bar ───────────────────────────────────────────────
 
 fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
+    let theme = &app.config.theme;
     let is_activity = matches!(app.mode, crate::app::AppMode::Activity);
-    let docker_bindings = if crate::docker::docker_available() {
-        " [Ctrl+l] logs  [Ctrl+r] restart  [Ctrl+s] stop"
-    } else {
-        ""
+    let btn = |key: &str, label: &str| -> Vec<Span<'static>> {
+        vec![
+            Span::styled(format!(" [{}]", key), Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD)),
+            Span::styled(format!("{} ", label), Style::new().fg(theme.muted_color())),
+        ]
     };
-    let status_text: String = if is_activity {
-        " [Tab] back to projects  [q] quit ".to_string()
+
+    let mut spans: Vec<Span> = Vec::new();
+    if is_activity {
+        spans.extend(btn("Tab", "back to projects"));
+        spans.push(Span::styled(" [q] quit", Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD)));
     } else if has_search {
-        " [/] type to filter  [Esc] cancel  [Enter] confirm ".to_string()
+        spans.extend(btn("/", "type to filter"));
+        spans.extend(btn("Esc", "cancel"));
+        spans.extend(btn("Enter", "confirm"));
     } else {
-        format!(
-            " [/] search  [o] open  [s] shell  [t] tests  [l] git-log  [L] lazygit{}  [S] settings  [?] help  [Tab] activity  [q] quit ",
-            docker_bindings,
-        )
-    };
-    let status = Paragraph::new(status_text)
-        .style(Style::new().bg(Color::DarkGray).fg(Color::White));
-    frame.render_widget(status, area);
+        spans.extend(btn("/", "search"));
+        spans.extend(btn("o", "open"));
+        spans.extend(btn("s", "shell"));
+        spans.extend(btn("t", "tests"));
+        spans.extend(btn("l", "git-log"));
+        spans.extend(btn("L", "lazygit"));
+        if crate::docker::docker_available() {
+            spans.extend(btn("Ctrl+l", "logs"));
+            spans.extend(btn("Ctrl+r", "restart"));
+            spans.extend(btn("Ctrl+s", "stop"));
+        }
+        spans.extend(btn("S", "settings"));
+        spans.extend(btn("?", "help"));
+        spans.extend(btn("Tab", "activity"));
+        spans.push(Span::styled(" [q] quit", Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD)));
+    }
+
+    let line = Line::from(spans);
+    let para = Paragraph::new(line).style(Style::new().bg(Color::DarkGray));
+    frame.render_widget(para, area);
 }

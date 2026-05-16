@@ -9,6 +9,7 @@ use crate::github::GitHubInfo;
 pub struct Project {
     pub name: String,
     pub display_path: String,
+    #[allow(dead_code)]
     pub depth: usize,
     pub path: PathBuf,
     #[allow(dead_code)]

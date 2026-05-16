@@ -37,7 +37,7 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
 
     // ── Row 1: Project name and path ─────────────────────────────
     let name_line = Line::from(vec![
-        Span::styled("Name: ", Style::new().fg(Color::DarkGray)),
+        Span::styled("Name: ", Style::new().fg(app.config.theme.muted_color())),
         Span::styled(
             &project.display_path,
             Style::new()
@@ -46,10 +46,10 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
         ),
     ]);
     let path_line = Line::from(vec![
-        Span::styled("Path: ", Style::new().fg(Color::DarkGray)),
+        Span::styled("Path: ", Style::new().fg(app.config.theme.muted_color())),
         Span::styled(
             project.path.to_string_lossy(),
-            Style::new().fg(Color::DarkGray),
+            Style::new().fg(app.config.theme.muted_color()),
         ),
     ]);
     let row1 = Paragraph::new(vec![name_line, path_line, Line::from("")]).wrap(Wrap { trim: false });
@@ -61,17 +61,17 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
             let color = app.config.theme.branch_color(gs.untracked > 0, gs.dirty);
             (gs.branch.clone(), color, gs.ahead, gs.behind)
         }
-        None => ("?".to_string(), Color::DarkGray, 0, 0),
+        None => ("?".to_string(), app.config.theme.muted_color(), 0, 0),
     };
 
     let branch_line = Line::from(vec![
-        Span::styled("Branch: ", Style::new().fg(Color::DarkGray)),
+        Span::styled("Branch: ", Style::new().fg(app.config.theme.muted_color())),
         Span::styled(branch_name, Style::new().fg(branch_color)),
     ]);
     let ahead_behind_line = Line::from(vec![
         Span::styled(
             format!("Ahead: {}  Behind: {}", ahead, behind),
-            Style::new().fg(Color::DarkGray),
+            Style::new().fg(app.config.theme.muted_color()),
         ),
     ]);
     let row2 = Paragraph::new(vec![
@@ -89,14 +89,14 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
 
     let staged_color = if staged == 0 { Color::Green } else { Color::Yellow };
     let unstaged_color = if unstaged == 0 { Color::Green } else { Color::Yellow };
-    let untracked_color = if untracked == 0 { Color::White } else { Color::Red };
+    let untracked_color = if untracked == 0 { app.config.theme.text_color() } else { Color::Red };
 
     let file_counts_line = Line::from(vec![
-        Span::styled("Staged: ", Style::new().fg(Color::DarkGray)),
+        Span::styled("Staged: ", Style::new().fg(app.config.theme.muted_color())),
         Span::styled(staged.to_string(), Style::new().fg(staged_color)),
-        Span::styled("  Unstaged: ", Style::new().fg(Color::DarkGray)),
+        Span::styled("  Unstaged: ", Style::new().fg(app.config.theme.muted_color())),
         Span::styled(unstaged.to_string(), Style::new().fg(unstaged_color)),
-        Span::styled("  Untracked: ", Style::new().fg(Color::DarkGray)),
+        Span::styled("  Untracked: ", Style::new().fg(app.config.theme.muted_color())),
         Span::styled(untracked.to_string(), Style::new().fg(untracked_color)),
     ]);
     let row3 = Paragraph::new(vec![file_counts_line, Line::from("")]);
@@ -106,7 +106,7 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     let docker_containers = crate::docker::get_containers_for_project(&project.path, &app.containers);
     let docker_lines = if app.docker_enabled && docker_available() && !docker_containers.is_empty() {
         let mut lines = vec![Line::from(vec![
-            Span::styled("Docker:", Style::new().fg(Color::DarkGray)),
+            Span::styled("Docker:", Style::new().fg(app.config.theme.muted_color())),
         ])];
         for container in &docker_containers {
             let status_color = if container.status.starts_with("Up") {
@@ -117,25 +117,25 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
                 Color::Yellow
             };
             lines.push(Line::from(vec![
-                Span::styled("  ", Style::new().fg(Color::DarkGray)),
-                Span::styled(&container.name, Style::new().fg(Color::Cyan)),
-                Span::styled("  ", Style::new().fg(Color::DarkGray)),
+                Span::styled("  ", Style::new().fg(app.config.theme.muted_color())),
+                Span::styled(&container.name, Style::new().fg(app.config.theme.accent_color())),
+                Span::styled("  ", Style::new().fg(app.config.theme.muted_color())),
                 Span::styled(&container.status, Style::new().fg(status_color)),
             ]));
             if !container.ports.is_empty() && container.ports != "0.0.0.0:0->0/tcp" {
                 lines.push(Line::from(vec![
-                    Span::styled("     ", Style::new().fg(Color::DarkGray)),
-                    Span::styled(&container.image, Style::new().fg(Color::White)),
-                    Span::styled("  ", Style::new().fg(Color::DarkGray)),
-                    Span::styled(&container.ports, Style::new().fg(Color::DarkGray)),
+                    Span::styled("     ", Style::new().fg(app.config.theme.muted_color())),
+                    Span::styled(&container.image, Style::new().fg(app.config.theme.text_color())),
+                    Span::styled("  ", Style::new().fg(app.config.theme.muted_color())),
+                    Span::styled(&container.ports, Style::new().fg(app.config.theme.muted_color())),
                 ]));
             }
         }
         lines
     } else if app.docker_enabled && docker_available() && docker_containers.is_empty() {
         vec![Line::from(vec![
-            Span::styled("Docker:", Style::new().fg(Color::DarkGray)),
-            Span::styled("  No containers", Style::new().fg(Color::DarkGray)),
+            Span::styled("Docker:", Style::new().fg(app.config.theme.muted_color())),
+            Span::styled("  No containers", Style::new().fg(app.config.theme.muted_color())),
         ])]
     } else {
         // Docker not available — skip section entirely
@@ -150,22 +150,22 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
         match &project.github_info {
         Some(info) => {
             let repo_line = Line::from(vec![
-                Span::styled("GitHub: ", Style::new().fg(Color::DarkGray)),
+                Span::styled("GitHub: ", Style::new().fg(app.config.theme.muted_color())),
                 Span::styled(
                     format!("{}/{}", info.owner, info.repo),
-                    Style::new().fg(Color::Cyan),
+                    Style::new().fg(app.config.theme.accent_color()),
                 ),
             ]);
 
             let pr_count = info.pr_count.unwrap_or(0);
-            let pr_color = if pr_count > 0 { Color::Magenta } else { Color::DarkGray };
+            let pr_color = if pr_count > 0 { app.config.theme.accent_color() } else { app.config.theme.muted_color() };
             let pr_text = format!("PRs: {}", pr_count);
 
             let (ci_icon, ci_color) = match &info.ci_status {
                 Some(CiStatus::Success) => ("✓", Color::Green),
                 Some(CiStatus::Failure) => ("✗", Color::Red),
                 Some(CiStatus::Pending) => ("◌", Color::Yellow),
-                Some(CiStatus::Unknown) | None => ("?", Color::DarkGray),
+                Some(CiStatus::Unknown) | None => ("?", app.config.theme.muted_color()),
             };
             let ci_text = format!("CI: {} ", ci_icon);
 
@@ -181,7 +181,7 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
             if app.github_pending > 0 {
                 vec![Line::from(Span::styled(
                     "GitHub: fetching...",
-                    Style::new().fg(Color::DarkGray),
+                    Style::new().fg(app.config.theme.muted_color()),
                 ))]
             } else {
                 vec![]
@@ -203,29 +203,29 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
             Some(s) => {
                 vec![
                     Line::from(vec![
-                        Span::styled("tmux: ", Style::new().fg(Color::DarkGray)),
+                        Span::styled("tmux: ", Style::new().fg(app.config.theme.muted_color())),
                         Span::styled(&s.name, Style::new().fg(Color::Green)),
                         Span::styled(
                             format!("  ({} windows)", s.windows),
-                            Style::new().fg(Color::DarkGray),
+                            Style::new().fg(app.config.theme.muted_color()),
                         ),
                     ]),
                     Line::from(vec![
-                        Span::styled("Ctrl-k to kill", Style::new().fg(Color::DarkGray)),
-                        Span::styled("  |  ", Style::new().fg(Color::DarkGray)),
-                        Span::styled("Ctrl-t to attach", Style::new().fg(Color::DarkGray)),
+                        Span::styled("Ctrl-k to kill", Style::new().fg(app.config.theme.muted_color())),
+                        Span::styled("  |  ", Style::new().fg(app.config.theme.muted_color())),
+                        Span::styled("Ctrl-t to attach", Style::new().fg(app.config.theme.muted_color())),
                     ]),
                 ]
             }
             None => {
                 vec![
                     Line::from(vec![
-                        Span::styled("tmux: ", Style::new().fg(Color::DarkGray)),
-                        Span::styled("No session", Style::new().fg(Color::DarkGray)),
+                        Span::styled("tmux: ", Style::new().fg(app.config.theme.muted_color())),
+                        Span::styled("No session", Style::new().fg(app.config.theme.muted_color())),
                     ]),
                     Line::from(Span::styled(
                         "Ctrl-t to create",
-                        Style::new().fg(Color::DarkGray),
+                        Style::new().fg(app.config.theme.muted_color()),
                     )),
                 ]
             }
@@ -248,19 +248,19 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     if commits.is_empty() {
         commit_lines.push(Line::from(Span::styled(
             "  (no commits found)",
-            Style::new().fg(Color::DarkGray),
+            Style::new().fg(app.config.theme.muted_color()),
         )));
     } else {
         for commit in &commits {
             commit_lines.push(Line::from(vec![
                 Span::styled(
                     format!("{} ", commit.hash),
-                    Style::new().fg(Color::DarkGray),
+                    Style::new().fg(app.config.theme.muted_color()),
                 ),
-                Span::styled(&commit.message, Style::new().fg(Color::White)),
+                Span::styled(&commit.message, Style::new().fg(app.config.theme.text_color())),
                 Span::styled(
                     format!("  ({}, {})", commit.author, commit.time_ago),
-                    Style::new().fg(Color::DarkGray),
+                    Style::new().fg(app.config.theme.muted_color()),
                 ),
             ]));
         }

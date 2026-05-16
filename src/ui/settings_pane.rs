@@ -34,7 +34,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     for (i, (label, enabled)) in toggles.iter().enumerate() {
         let selected = app.settings_selection == i;
         let marker = if *enabled { "[x]" } else { "[ ]" };
-        let marker_color = if *enabled { Color::Green } else { Color::DarkGray };
+        let marker_color = if *enabled { Color::Green } else { app.config.theme.muted_color() };
         let prefix = if selected { " >" } else { "  " };
 
         let mut spans = vec![
@@ -45,19 +45,19 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
                         .fg(app.config.theme.highlight_color())
                         .add_modifier(Modifier::BOLD)
                 } else {
-                    Style::new().fg(Color::DarkGray)
+                    Style::new().fg(app.config.theme.muted_color())
                 },
             ),
             Span::raw(" "),
             Span::styled(marker, Style::new().fg(marker_color).add_modifier(Modifier::BOLD)),
             Span::raw(" "),
-            Span::styled(*label, Style::new().fg(Color::White)),
+            Span::styled(*label, Style::new().fg(app.config.theme.text_color())),
         ];
 
         if selected {
             spans.push(Span::styled(
                 "  <Enter/Space to toggle>",
-                Style::new().fg(Color::DarkGray),
+                Style::new().fg(app.config.theme.muted_color()),
             ));
         }
 
@@ -78,7 +78,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
                     .fg(app.config.theme.highlight_color())
                     .add_modifier(Modifier::BOLD)
             } else {
-                Style::new().fg(Color::DarkGray)
+                Style::new().fg(app.config.theme.muted_color())
             },
         ),
         Span::raw("  Scan depth: "),
@@ -98,7 +98,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
                     .fg(app.config.theme.highlight_color())
                     .add_modifier(Modifier::BOLD)
             } else {
-                Style::new().fg(Color::DarkGray)
+                Style::new().fg(app.config.theme.muted_color())
             },
         ));
     }
@@ -106,7 +106,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     if sd_selected {
         sd_spans.push(Span::styled(
             "<Left/Right>",
-            Style::new().fg(Color::DarkGray),
+            Style::new().fg(app.config.theme.muted_color()),
         ));
     }
     lines.push(Line::from(sd_spans));
@@ -123,7 +123,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
                     .fg(app.config.theme.highlight_color())
                     .add_modifier(Modifier::BOLD)
             } else {
-                Style::new().fg(Color::DarkGray)
+                Style::new().fg(app.config.theme.muted_color())
             },
         ),
         Span::raw("  Sort by: "),
@@ -143,7 +143,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
                     .fg(app.config.theme.highlight_color())
                     .add_modifier(Modifier::BOLD)
             } else {
-                Style::new().fg(Color::DarkGray)
+                Style::new().fg(app.config.theme.muted_color())
             },
         ));
     }
@@ -151,7 +151,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     if sort_selected {
         sort_spans.push(Span::styled(
             "<Left/Right>",
-            Style::new().fg(Color::DarkGray),
+            Style::new().fg(app.config.theme.muted_color()),
         ));
     }
     lines.push(Line::from(sort_spans));
@@ -168,7 +168,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
                     .fg(app.config.theme.highlight_color())
                     .add_modifier(Modifier::BOLD)
             } else {
-                Style::new().fg(Color::DarkGray)
+                Style::new().fg(app.config.theme.muted_color())
             },
         ),
         Span::raw("  Theme: "),
@@ -183,7 +183,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     if theme_selected {
         theme_spans.push(Span::styled(
             "  <Left/Right to cycle>",
-            Style::new().fg(Color::DarkGray),
+            Style::new().fg(app.config.theme.muted_color()),
         ));
     }
 
@@ -193,13 +193,13 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
         " Esc/q to save and close",
-        Style::new().fg(Color::DarkGray),
+        Style::new().fg(app.config.theme.muted_color()),
     )));
 
     let paragraph = Paragraph::new(lines).block(
         Block::bordered()
             .title(" Settings ")
-            .style(Style::new().fg(Color::White)),
+            .style(Style::new().fg(app.config.theme.text_color())),
     );
     frame.render_widget(paragraph, overlay);
 }

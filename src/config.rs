@@ -58,6 +58,10 @@ pub struct Theme {
     pub highlight: String,
     #[serde(default = "default_background")]
     pub background: String,
+    #[serde(default = "default_text")]
+    pub text: String,
+    #[serde(default = "default_muted")]
+    pub muted: String,
 }
 
 /// Runtime settings (toggles, theme selection).
@@ -128,6 +132,8 @@ impl Default for Theme {
             accent: default_accent_color(),
             highlight: default_color(),
             background: default_background(),
+            text: default_text(),
+            muted: default_muted(),
         }
     }
 }
@@ -189,145 +195,87 @@ impl Theme {
         color_from_string(&self.background)
     }
 
+    /// Primary text colour.
+    #[allow(dead_code)]
+    pub fn text_color(&self) -> Color {
+        color_from_string(&self.text)
+    }
+
+    /// Muted / secondary text colour.
+    #[allow(dead_code)]
+    pub fn muted_color(&self) -> Color {
+        color_from_string(&self.muted)
+    }
+
     /// Apply a named preset to this theme.
     pub fn preset(name: &str) -> Self {
         match name {
-            "dark-cyan" => Self {
-                clean_branch: "green".into(),
-                dirty_branch: "yellow".into(),
-                untracked_branch: "red".into(),
-                header: "cyan".into(),
-                accent: "cyan".into(),
-                highlight: "green".into(),
-                background: "black".into(),
-            },
-            "light" => Self {
-                clean_branch: "green".into(),
-                dirty_branch: "yellow".into(),
-                untracked_branch: "red".into(),
-                header: "blue".into(),
-                accent: "blue".into(),
-                highlight: "blue".into(),
-                background: "white".into(),
-            },
-            "monochrome" => Self {
-                clean_branch: "white".into(),
-                dirty_branch: "white".into(),
-                untracked_branch: "white".into(),
-                header: "white".into(),
-                accent: "white".into(),
-                highlight: "white".into(),
-                background: "black".into(),
-            },
             "rose-pine" => Self {
-                clean_branch: "#9ccfd8".into(),
-                dirty_branch: "#f6c177".into(),
-                untracked_branch: "#eb6f92".into(),
-                header: "#c4a7e7".into(),
-                accent: "#ebbcba".into(),
-                highlight: "#9ccfd8".into(),
-                background: "#191724".into(),
+                clean_branch: "#9ccfd8".into(), dirty_branch: "#f6c177".into(), untracked_branch: "#eb6f92".into(),
+                header: "#c4a7e7".into(), accent: "#ebbcba".into(), highlight: "#9ccfd8".into(),
+                background: "#191724".into(), text: "#e0def4".into(), muted: "#6e6a86".into(),
             },
             "rose-pine-moon" => Self {
-                clean_branch: "#9ccfd8".into(),
-                dirty_branch: "#f6c177".into(),
-                untracked_branch: "#eb6f92".into(),
-                header: "#c4a7e7".into(),
-                accent: "#ea9a97".into(),
-                highlight: "#3e8fb0".into(),
-                background: "#232136".into(),
+                clean_branch: "#9ccfd8".into(), dirty_branch: "#f6c177".into(), untracked_branch: "#eb6f92".into(),
+                header: "#c4a7e7".into(), accent: "#ea9a97".into(), highlight: "#3e8fb0".into(),
+                background: "#232136".into(), text: "#e0def4".into(), muted: "#6e6a86".into(),
             },
             "catppuccin-mocha" => Self {
-                clean_branch: "#a6e3a1".into(),
-                dirty_branch: "#f9e2af".into(),
-                untracked_branch: "#f38ba8".into(),
-                header: "#89b4fa".into(),
-                accent: "#cba6f7".into(),
-                highlight: "#89dceb".into(),
-                background: "#1e1e2e".into(),
+                clean_branch: "#a6e3a1".into(), dirty_branch: "#f9e2af".into(), untracked_branch: "#f38ba8".into(),
+                header: "#89b4fa".into(), accent: "#cba6f7".into(), highlight: "#89dceb".into(),
+                background: "#1e1e2e".into(), text: "#cdd6f4".into(), muted: "#6c7086".into(),
             },
             "catppuccin-latte" => Self {
-                clean_branch: "#40a02b".into(),
-                dirty_branch: "#df8e1d".into(),
-                untracked_branch: "#d20f39".into(),
-                header: "#1e66f5".into(),
-                accent: "#8839ef".into(),
-                highlight: "#04a5e5".into(),
-                background: "#eff1f5".into(),
+                clean_branch: "#40a02b".into(), dirty_branch: "#df8e1d".into(), untracked_branch: "#d20f39".into(),
+                header: "#1e66f5".into(), accent: "#8839ef".into(), highlight: "#04a5e5".into(),
+                background: "#eff1f5".into(), text: "#4c4f69".into(), muted: "#9ca0b0".into(),
             },
             "tokyo-night" => Self {
-                clean_branch: "#9ece6a".into(),
-                dirty_branch: "#e0af68".into(),
-                untracked_branch: "#f7768e".into(),
-                header: "#7aa2f7".into(),
-                accent: "#bb9af7".into(),
-                highlight: "#73daca".into(),
-                background: "#1a1b26".into(),
+                clean_branch: "#9ece6a".into(), dirty_branch: "#e0af68".into(), untracked_branch: "#f7768e".into(),
+                header: "#7aa2f7".into(), accent: "#bb9af7".into(), highlight: "#73daca".into(),
+                background: "#1a1b26".into(), text: "#c0caf5".into(), muted: "#565f89".into(),
             },
             "tokyo-night-storm" => Self {
-                clean_branch: "#9ece6a".into(),
-                dirty_branch: "#e0af68".into(),
-                untracked_branch: "#f7768e".into(),
-                header: "#7aa2f7".into(),
-                accent: "#bb9af7".into(),
-                highlight: "#73daca".into(),
-                background: "#24283b".into(),
+                clean_branch: "#9ece6a".into(), dirty_branch: "#e0af68".into(), untracked_branch: "#f7768e".into(),
+                header: "#7aa2f7".into(), accent: "#bb9af7".into(), highlight: "#73daca".into(),
+                background: "#24283b".into(), text: "#c0caf5".into(), muted: "#565f89".into(),
             },
             "dracula" => Self {
-                clean_branch: "#50fa7b".into(),
-                dirty_branch: "#f1fa8c".into(),
-                untracked_branch: "#ff5555".into(),
-                header: "#bd93f9".into(),
-                accent: "#ff79c6".into(),
-                highlight: "#8be9fd".into(),
-                background: "#282a36".into(),
+                clean_branch: "#50fa7b".into(), dirty_branch: "#f1fa8c".into(), untracked_branch: "#ff5555".into(),
+                header: "#bd93f9".into(), accent: "#ff79c6".into(), highlight: "#8be9fd".into(),
+                background: "#282a36".into(), text: "#f8f8f2".into(), muted: "#6272a4".into(),
             },
             "nord" => Self {
-                clean_branch: "#a3be8c".into(),
-                dirty_branch: "#ebcb8b".into(),
-                untracked_branch: "#bf616a".into(),
-                header: "#81a1c1".into(),
-                accent: "#b48ead".into(),
-                highlight: "#88c0d0".into(),
-                background: "#2e3440".into(),
+                clean_branch: "#a3be8c".into(), dirty_branch: "#ebcb8b".into(), untracked_branch: "#bf616a".into(),
+                header: "#81a1c1".into(), accent: "#b48ead".into(), highlight: "#88c0d0".into(),
+                background: "#2e3440".into(), text: "#eceff4".into(), muted: "#616e88".into(),
             },
             "solarized-dark" => Self {
-                clean_branch: "#859900".into(),
-                dirty_branch: "#b58900".into(),
-                untracked_branch: "#dc322f".into(),
-                header: "#268bd2".into(),
-                accent: "#d33682".into(),
-                highlight: "#2aa198".into(),
-                background: "#002b36".into(),
+                clean_branch: "#859900".into(), dirty_branch: "#b58900".into(), untracked_branch: "#dc322f".into(),
+                header: "#268bd2".into(), accent: "#d33682".into(), highlight: "#2aa198".into(),
+                background: "#002b36".into(), text: "#839496".into(), muted: "#586e75".into(),
             },
             "gruvbox-dark" => Self {
-                clean_branch: "#b8bb26".into(),
-                dirty_branch: "#fabd2f".into(),
-                untracked_branch: "#fb4934".into(),
-                header: "#83a598".into(),
-                accent: "#d3869b".into(),
-                highlight: "#8ec07c".into(),
-                background: "#282828".into(),
+                clean_branch: "#b8bb26".into(), dirty_branch: "#fabd2f".into(), untracked_branch: "#fb4934".into(),
+                header: "#83a598".into(), accent: "#d3869b".into(), highlight: "#8ec07c".into(),
+                background: "#282828".into(), text: "#ebdbb2".into(), muted: "#928374".into(),
             },
             "one-dark" => Self {
-                clean_branch: "#98c379".into(),
-                dirty_branch: "#e5c07b".into(),
-                untracked_branch: "#e06c75".into(),
-                header: "#61afef".into(),
-                accent: "#c678dd".into(),
-                highlight: "#56b6c2".into(),
-                background: "#282c34".into(),
+                clean_branch: "#98c379".into(), dirty_branch: "#e5c07b".into(), untracked_branch: "#e06c75".into(),
+                header: "#61afef".into(), accent: "#c678dd".into(), highlight: "#56b6c2".into(),
+                background: "#282c34".into(), text: "#abb2bf".into(), muted: "#5c6370".into(),
             },
             "everforest" => Self {
-                clean_branch: "#a7c080".into(),
-                dirty_branch: "#dbbc7f".into(),
-                untracked_branch: "#e67e80".into(),
-                header: "#7fbbb3".into(),
-                accent: "#d699b6".into(),
-                highlight: "#83c092".into(),
-                background: "#2d353b".into(),
+                clean_branch: "#a7c080".into(), dirty_branch: "#dbbc7f".into(), untracked_branch: "#e67e80".into(),
+                header: "#7fbbb3".into(), accent: "#d699b6".into(), highlight: "#83c092".into(),
+                background: "#2d353b".into(), text: "#d3c6aa".into(), muted: "#859289".into(),
             },
-            _ => Self::default(),
+            "monochrome" => Self {
+                clean_branch: "white".into(), dirty_branch: "white".into(), untracked_branch: "white".into(),
+                header: "white".into(), accent: "white".into(), highlight: "white".into(),
+                background: "black".into(), text: "white".into(), muted: "darkgray".into(),
+            },
+            _ => Self::preset("rose-pine"),
         }
     }
 }
@@ -371,21 +319,13 @@ pub fn color_from_string(s: &str) -> Color {
 
 /// All available theme presets for cycling in settings.
 pub const THEME_PRESETS: &[&str] = &[
-    "dark-cyan",
-    "light",
+    "rose-pine", "rose-pine-moon",
+    "catppuccin-mocha", "catppuccin-latte",
+    "tokyo-night", "tokyo-night-storm",
+    "dracula", "nord",
+    "solarized-dark", "gruvbox-dark",
+    "one-dark", "everforest",
     "monochrome",
-    "rose-pine",
-    "rose-pine-moon",
-    "catppuccin-mocha",
-    "catppuccin-latte",
-    "tokyo-night",
-    "tokyo-night-storm",
-    "dracula",
-    "nord",
-    "solarized-dark",
-    "gruvbox-dark",
-    "one-dark",
-    "everforest",
 ];
 
 /// Save configuration to the default path (`~/.config/aigis/config.toml`).
@@ -475,7 +415,7 @@ fn default_help_key() -> String {
 }
 
 fn default_theme_preset() -> String {
-    "dark-cyan".to_string()
+    "rose-pine".to_string()
 }
 
 fn default_color() -> String {
@@ -492,6 +432,12 @@ fn default_accent_color() -> String {
 }
 fn default_background() -> String {
     "black".to_string()
+}
+fn default_text() -> String {
+    "white".to_string()
+}
+fn default_muted() -> String {
+    "darkgray".to_string()
 }
 fn default_true() -> bool {
     true

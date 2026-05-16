@@ -1,3 +1,4 @@
+use crate::app::App;
 use ratatui::{
     layout::Rect,
     style::{Color, Modifier, Style},
@@ -9,6 +10,7 @@ use ratatui::{
 /// Render a centered git-log overlay (80% x 70%) with rich git info.
 #[allow(clippy::too_many_arguments)]
 pub fn render_git_log(
+    app: &App,
     branch: Option<&str>,
     staged: &[String],
     unstaged: &[String],
@@ -39,7 +41,7 @@ pub fn render_git_log(
         lines.push(Line::from(Span::styled(
             format!(" Branch: {b}"),
             Style::new()
-                .fg(Color::Cyan)
+                .fg(app.config.theme.accent_color())
                 .add_modifier(Modifier::BOLD),
         )));
         lines.push(Line::from(""));
@@ -62,7 +64,7 @@ pub fn render_git_log(
         if staged.len() > 10 {
             lines.push(Line::from(Span::styled(
                 format!("   ... and {} more", staged.len() - 10),
-                Style::new().fg(Color::DarkGray),
+                Style::new().fg(app.config.theme.muted_color()),
             )));
         }
         lines.push(Line::from(""));
@@ -85,7 +87,7 @@ pub fn render_git_log(
         if unstaged.len() > 10 {
             lines.push(Line::from(Span::styled(
                 format!("   ... and {} more", unstaged.len() - 10),
-                Style::new().fg(Color::DarkGray),
+                Style::new().fg(app.config.theme.muted_color()),
             )));
         }
         lines.push(Line::from(""));
@@ -108,7 +110,7 @@ pub fn render_git_log(
         if untracked.len() > 10 {
             lines.push(Line::from(Span::styled(
                 format!("   ... and {} more", untracked.len() - 10),
-                Style::new().fg(Color::DarkGray),
+                Style::new().fg(app.config.theme.muted_color()),
             )));
         }
         lines.push(Line::from(""));
@@ -118,7 +120,7 @@ pub fn render_git_log(
     lines.push(Line::from(Span::styled(
         " Commits:",
         Style::new()
-            .fg(Color::White)
+            .fg(app.config.theme.text_color())
             .add_modifier(Modifier::BOLD),
     )));
 
@@ -138,7 +140,7 @@ pub fn render_git_log(
                     format!(" {} ", hash),
                     Style::new().fg(Color::Yellow),
                 ),
-                Span::styled(rest.to_string(), Style::new().fg(Color::White)),
+                Span::styled(rest.to_string(), Style::new().fg(app.config.theme.text_color())),
             ]));
         } else {
             lines.push(Line::from(Span::raw(format!("  {line_str}"))));
@@ -162,20 +164,20 @@ pub fn render_git_log(
                 log_lines.len(),
                 pct.min(100),
             ),
-            Style::new().fg(Color::DarkGray),
+            Style::new().fg(app.config.theme.muted_color()),
         )));
     }
 
     // Footer hint
     lines.push(Line::from(Span::styled(
         " Esc/q to close",
-        Style::new().fg(Color::DarkGray),
+        Style::new().fg(app.config.theme.muted_color()),
     )));
 
     let paragraph = Paragraph::new(lines).block(
         Block::bordered()
             .title(" Git Status ")
-            .style(Style::new().fg(Color::White)),
+            .style(Style::new().fg(app.config.theme.text_color())),
     );
     frame.render_widget(paragraph, overlay);
 }

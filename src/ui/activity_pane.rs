@@ -1,6 +1,6 @@
 use ratatui::{
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Paragraph},
     Frame,
@@ -16,7 +16,7 @@ pub fn render_activity(app: &App, area: Rect, frame: &mut Frame) {
 
     if app.activity_events.is_empty() {
         let msg = Paragraph::new("No activity in the last 7 days")
-            .style(Style::new().fg(Color::DarkGray));
+            .style(Style::new().fg(app.config.theme.muted_color()));
         frame.render_widget(msg, inner);
         return;
     }
@@ -40,7 +40,7 @@ pub fn render_activity(app: &App, area: Rect, frame: &mut Frame) {
             lines.push(Line::from(Span::styled(
                 sep,
                 Style::new()
-                    .fg(Color::Cyan)
+                    .fg(app.config.theme.accent_color())
                     .add_modifier(Modifier::BOLD),
             )));
             current_date = Some(&event.date_label);
@@ -48,10 +48,10 @@ pub fn render_activity(app: &App, area: Rect, frame: &mut Frame) {
 
         // Commit line: project name | message | time
         let name_style = Style::new()
-            .fg(Color::Cyan)
+            .fg(app.config.theme.accent_color())
             .add_modifier(Modifier::BOLD);
-        let msg_style = Style::new().fg(Color::White);
-        let time_style = Style::new().fg(Color::DarkGray);
+        let msg_style = Style::new().fg(app.config.theme.text_color());
+        let time_style = Style::new().fg(app.config.theme.muted_color());
 
         lines.push(Line::from(vec![
             Span::styled(format!("{:<12}", event.project_name), name_style),

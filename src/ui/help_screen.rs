@@ -1,12 +1,13 @@
 use ratatui::{
     layout::{Alignment, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Clear, Paragraph},
     Frame,
 };
 
 use crate::app::App;
+use crate::config::Theme;
 
 /// Render a centered help overlay (70% x 70%) on top of the normal UI.
 #[allow(clippy::vec_init_then_push)]
@@ -41,50 +42,50 @@ pub fn render_help(app: &App, frame: &mut Frame) {
     // ── Navigation ────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
         " Navigation",
-        Style::new().fg(Color::DarkGray),
+        Style::new().fg(app.config.theme.muted_color()),
     )));
-    lines.push(key_line("\u{2191} / \u{2193}", "Navigate between projects"));
-    lines.push(key_line("/", "Open search / filter"));
-    lines.push(key_line("Tab", "Toggle activity feed"));
-    lines.push(key_line("Esc", "Cancel search / close panel"));
+    lines.push(key_line(&app.config.theme, "\u{2191} / \u{2193}", "Navigate between projects"));
+    lines.push(key_line(&app.config.theme, "/", "Open search / filter"));
+    lines.push(key_line(&app.config.theme, "Tab", "Toggle activity feed"));
+    lines.push(key_line(&app.config.theme, "Esc", "Cancel search / close panel"));
     lines.push(Line::from(""));
 
     // ── Actions ───────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
         " Actions",
-        Style::new().fg(Color::DarkGray),
+        Style::new().fg(app.config.theme.muted_color()),
     )));
-    lines.push(key_line("o", "Open project in editor"));
-    lines.push(key_line("s", "Open shell in project dir"));
-    lines.push(key_line("t", "Run project tests"));
-    lines.push(key_line("l", "Git log overlay"));
-    lines.push(key_line("L", "Open lazygit (external)"));
-    lines.push(key_line("S", "Settings overlay"));
-    lines.push(key_line("Enter", "Open project in editor"));
+    lines.push(key_line(&app.config.theme, "o", "Open project in editor"));
+    lines.push(key_line(&app.config.theme, "s", "Open shell in project dir"));
+    lines.push(key_line(&app.config.theme, "t", "Run project tests"));
+    lines.push(key_line(&app.config.theme, "l", "Git log overlay"));
+    lines.push(key_line(&app.config.theme, "L", "Open lazygit (external)"));
+    lines.push(key_line(&app.config.theme, "S", "Settings overlay"));
+    lines.push(key_line(&app.config.theme, "Enter", "Open project in editor"));
     lines.push(Line::from(""));
 
     // ── Integrations ──────────────────────────────────────────
     if integrations_avail {
         lines.push(Line::from(Span::styled(
-            " Integrations",
-            Style::new().fg(Color::DarkGray),
+        " Integrations",
+        Style::new().fg(app.config.theme.muted_color()),
         )));
-        lines.push(key_line("Ctrl+l", "View Docker container logs"));
-        lines.push(key_line("Ctrl+r", "Restart Docker container"));
-        lines.push(key_line("Ctrl+s", "Stop Docker container"));
-        lines.push(key_line("Ctrl+t", "Attach / create tmux session"));
-        lines.push(key_line("Ctrl+k", "Kill tmux session"));
+        lines.push(key_line(&app.config.theme, "Ctrl+l", "View Docker container logs"));
+        lines.push(key_line(&app.config.theme, "Ctrl+r", "Restart Docker container"));
+        lines.push(key_line(&app.config.theme, "Ctrl+s", "Stop Docker container"));
+        lines.push(key_line(&app.config.theme, "Ctrl+t", "Attach / create tmux session"));
+        lines.push(key_line(&app.config.theme, "Ctrl+k", "Kill tmux session"));
         lines.push(Line::from(""));
     }
 
     // ── General ───────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
         " General",
-        Style::new().fg(Color::DarkGray),
+        Style::new().fg(app.config.theme.muted_color()),
     )));
-    lines.push(key_line("q", "Quit Aigis"));
-    lines.push(key_line("?", "Toggle this help screen"));
-    lines.push(key_line("Ctrl+c", "Force quit"));
+    lines.push(key_line(&app.config.theme, "q", "Quit Aigis"));
+    lines.push(key_line(&app.config.theme, "?", "Toggle this help screen"));
+    lines.push(key_line(&app.config.theme, "Ctrl+c", "Force quit"));
     lines.push(Line::from(""));
 
     // ── Version & close hint ──────────────────────────────────
@@ -92,31 +93,31 @@ pub fn render_help(app: &App, frame: &mut Frame) {
     let version_text = format!(" Aigis v{version}");
     lines.push(Line::from(Span::styled(
         version_text,
-        Style::new().fg(Color::DarkGray),
+        Style::new().fg(app.config.theme.muted_color()),
     )));
     lines.push(Line::from(Span::styled(
         " Esc/q to close",
-        Style::new().fg(Color::DarkGray),
+        Style::new().fg(app.config.theme.muted_color()),
     )));
 
     let paragraph = Paragraph::new(lines)
         .block(
             Block::bordered()
                 .title(" Help ")
-                .style(Style::new().fg(Color::White)),
+                .style(Style::new().fg(app.config.theme.text_color())),
         )
         .alignment(Alignment::Left);
     frame.render_widget(paragraph, overlay);
 }
 
-fn key_line(key: &str, desc: &'static str) -> Line<'static> {
+fn key_line(theme: &Theme, key: &str, desc: &'static str) -> Line<'static> {
     Line::from(vec![
         Span::styled(
             format!("  {key:<12}"),
             Style::new()
-                .fg(Color::Cyan)
+                .fg(theme.accent_color())
                 .add_modifier(Modifier::BOLD),
         ),
-        Span::styled(desc, Style::new().fg(Color::White)),
+        Span::styled(desc, Style::new().fg(theme.text_color())),
     ])
 }

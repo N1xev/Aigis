@@ -196,106 +196,118 @@ fn run(
                     if mouse_event.kind
                         == MouseEventKind::Down(MouseButton::Left)
                     {
-                        let (term_w, term_h) =
-                            size().unwrap_or((80, 24));
-                        let area_w = term_w;
-                        let area_h = term_h;
                         let row = mouse_event.row;
                         let col = mouse_event.column;
 
-                        // ── Help overlay: click closes ────────
-                        if matches!(app.mode, app::AppMode::Help) {
-                            app.mode = app::AppMode::Browse;
-                            continue;
-                        }
-
-                        // ── Git log overlay: click closes ─────
-                        if matches!(app.mode, app::AppMode::GitLog) {
-                            app.mode = app::AppMode::Browse;
-                            continue;
-                        }
-
-                        // ── Settings overlay: click to select / toggle ─
-                        if matches!(app.mode, app::AppMode::Settings) {
-                            // Approximate row mapping based on content layout
-                            // Row 0=title, 1=blank, 2-4=toggles, 5=blank,
-                            // 6=scan_depth, 7=sort_by, 8=theme, 9=blank, 10=footer
-                            let overlay_h =
-                                (area_h as f32 * 0.6) as u16;
-                            let overlay_y =
-                                (area_h.saturating_sub(overlay_h)) / 2;
-                            let content_row =
-                                row.saturating_sub(overlay_y + 1);
-                            let item = match content_row {
-                                2 => Some(0),
-                                3 => Some(1),
-                                4 => Some(2),
-                                6 => Some(3),
-                                7 => Some(4),
-                                8 => Some(5),
-                                _ => None,
-                            };
-                            if let Some(item_idx) = item {
-                                app.settings_selection = item_idx;
-                                // Toggle if on a toggle row
-                                if item_idx < 3 {
-                                    match item_idx {
-                                        0 => {
-                                            app.github_enabled =
-                                                !app.github_enabled
-                                        }
-                                        1 => {
-                                            app.docker_enabled =
-                                                !app.docker_enabled
-                                        }
-                                        2 => {
-                                            app.tmux_enabled =
-                                                !app.tmux_enabled
-                                        }
-                                        _ => {}
-                                    }
-                                }
+                        // ── Status bar clicks ────────────────────────
+                        let (_, term_height) =
+                            size().unwrap_or((80, 24));
+                        if row == term_height.saturating_sub(1) {
+                            if col < 12 {
+                                app.mode = app::AppMode::Search;
+                                app.search_query.clear();
+                                app.update_filter();
+                            } else if col < 22
+                                && !app.filtered_indices.is_empty()
+                            {
+                                let real_idx = app.filtered_indices
+                                    [app.selected_index];
+                                let path =
+                                    app.projects[real_idx].path.clone();
+                                restore_terminal()?;
+                                actions::open_in_editor(
+                                    &path,
+                                    &app.config.editor,
+                                );
+                                reinit_terminal(terminal)?;
+                            } else if col < 33
+                                && !app.filtered_indices.is_empty()
+                            {
+                                let real_idx = app.filtered_indices
+                                    [app.selected_index];
+                                let path =
+                                    app.projects[real_idx].path.clone();
+                                restore_terminal()?;
+                                actions::open_shell(&path);
+                                reinit_terminal(terminal)?;
+                            } else if col < 44
+                                && !app.filtered_indices.is_empty()
+                            {
+                                let real_idx = app.filtered_indices
+                                    [app.selected_index];
+                                let path =
+                                    app.projects[real_idx].path.clone();
+                                restore_terminal()?;
+                                actions::run_tests(&path);
+                                reinit_terminal(terminal)?;
+                            } else if col < 58
+                                && !app.filtered_indices.is_empty()
+                            {
+                                let real_idx = app.filtered_indices
+                                    [app.selected_index];
+                                let path =
+                                    app.projects[real_idx].path.clone();
+                                app.git_branch =
+                                    actions::get_git_branch(&path);
+                                app.git_staged =
+                                    actions::get_staged_files(&path);
+                                app.git_unstaged =
+                                    actions::get_unstaged_files(&path);
+                                app.git_untracked =
+                                    actions::get_untracked_files(&path);
+                                app.git_log_lines =
+                                    actions::get_git_log_lines(
+                                        &path, 30,
+                                    );
+                                app.git_log_scroll = 0;
+                                app.mode = app::AppMode::GitLog;
+                            } else if col < 73
+                                && !app.filtered_indices.is_empty()
+                            {
+                                let real_idx = app.filtered_indices
+                                    [app.selected_index];
+                                let path =
+                                    app.projects[real_idx].path.clone();
+                                restore_terminal()?;
+                                actions::open_git_tool(&path);
+                                reinit_terminal(terminal)?;
+                            } else if col < 87 {
+                                app.settings_selection = 0;
+                                app.mode = app::AppMode::Settings;
+                            } else if col < 97 {
+                                app.mode = app::AppMode::Help;
+                            } else if col < 113 {
+                                app.mode = if matches!(app.mode, app::AppMode::Activity) {
+                                    app::AppMode::Browse
+                                } else {
+                                    app::AppMode::Activity
+                                };
+                            } else {
+                                return Ok(());
                             }
                             continue;
                         }
 
-                        // ── Browse/Search: click project list ─
-                        let list_start_y =
-                            if matches!(app.mode, app::AppMode::Search)
-                            {
+                        // ── Overlay clicks ────────────────────────────
+                        if matches!(app.mode, app::AppMode::Help)
+                            || matches!(app.mode, app::AppMode::GitLog)
+                        {
+                            app.mode = app::AppMode::Browse;
+                            continue;
+                        }
+
+                        // ── Project list clicks ──────────────────────
+                        let header_lines: u16 =
+                            if matches!(app.mode, app::AppMode::Search) {
                                 2
                             } else {
                                 1
                             };
-
-                        // Status bar row: click to toggle activity/settings
-                        let status_row = area_h.saturating_sub(1);
-                        if row == status_row {
-                            // Rough char-based click detection
-                            if (2..=10).contains(&col) {
-                                // "[/]" search already handled by
-                                // keyboard
-                            } else if col >= area_w.saturating_sub(6)
-                                && col <= area_w.saturating_sub(4)
-                            {
-                                // "[S]" click
-                                app.settings_selection = 0;
-                                app.mode = app::AppMode::Settings;
-                                continue;
-                            } else if col >= area_w.saturating_sub(12)
-                                && col <= area_w.saturating_sub(10)
-                            {
-                                // "[?]" click (varies by width)
-                                app.mode = app::AppMode::Help;
-                                continue;
-                            }
-                        }
-
+                        let block_border: u16 = 1;
+                        let list_start_y = header_lines + block_border;
                         let click_index =
                             (row.saturating_sub(list_start_y)) as usize;
-                        if click_index
-                            < app.filtered_indices.len()
-                        {
+                        if click_index < app.filtered_indices.len() {
                             app.selected_index = click_index;
                         }
                     }
