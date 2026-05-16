@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::mpsc;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -8,6 +9,7 @@ use crate::docker::ContainerInfo;
 use crate::github::GitHubInfo;
 use crate::tmux_mod::TmuxSession;
 use crate::project::{discover_projects, Project};
+use crate::task::TaskDef;
 
 #[allow(dead_code)]
 pub enum AppMode {
@@ -62,6 +64,7 @@ pub struct App {
     pub github_enabled: bool,
     pub docker_enabled: bool,
     pub tmux_enabled: bool,
+    pub project_tasks: HashMap<String, Vec<TaskDef>>,
 }
 
 impl App {
@@ -110,6 +113,17 @@ impl App {
         let di = !no_integrations && config.settings.docker_enabled;
         let ti = !no_integrations && config.settings.tmux_enabled;
 
+        let project_tasks = {
+            let global_tasks = &config.global_tasks;
+            let mut map = HashMap::new();
+            for project in &projects {
+                let tasks =
+                    crate::task::merge::resolve_tasks(&project.path, global_tasks);
+                map.insert(project.path.to_string_lossy().to_string(), tasks);
+            }
+            map
+        };
+
         Self {
             mode: AppMode::Browse,
             config,
@@ -134,6 +148,7 @@ impl App {
             github_enabled: gi,
             docker_enabled: di,
             tmux_enabled: ti,
+            project_tasks,
         }
     }
 

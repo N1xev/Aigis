@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use ratatui::style::Color;
@@ -20,6 +21,8 @@ pub struct Config {
     pub github: GitHubConfig,
     #[serde(default)]
     pub settings: AppSettings,
+    #[serde(default = "default_global_tasks")]
+    pub global_tasks: HashMap<String, GlobalTaskConfig>,
 }
 
 /// Configurable keybindings.
@@ -83,6 +86,15 @@ pub struct AppSettings {
     pub sort_by: String,
 }
 
+/// A global task with extension-based matching.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GlobalTaskConfig {
+    pub command: String,
+    pub args: Option<Vec<String>>,
+    #[serde(default)]
+    pub extensions: Vec<String>,
+}
+
 /// GitHub integration configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GitHubConfig {
@@ -104,6 +116,7 @@ impl Default for Config {
             theme: Theme::default(),
             github: GitHubConfig::default(),
             settings: AppSettings::default(),
+            global_tasks: default_global_tasks(),
         }
     }
 }
@@ -439,6 +452,75 @@ fn default_text() -> String {
 fn default_muted() -> String {
     "darkgray".to_string()
 }
+fn default_global_tasks() -> HashMap<String, GlobalTaskConfig> {
+    let mut m = HashMap::new();
+    m.insert(
+        "npm-dev".into(),
+        GlobalTaskConfig {
+            command: "npm run dev".into(),
+            args: None,
+            extensions: vec!["package.json".into()],
+        },
+    );
+    m.insert(
+        "npm-build".into(),
+        GlobalTaskConfig {
+            command: "npm run build".into(),
+            args: None,
+            extensions: vec!["package.json".into()],
+        },
+    );
+    m.insert(
+        "cargo-build".into(),
+        GlobalTaskConfig {
+            command: "cargo build".into(),
+            args: None,
+            extensions: vec!["Cargo.toml".into()],
+        },
+    );
+    m.insert(
+        "cargo-test".into(),
+        GlobalTaskConfig {
+            command: "cargo test".into(),
+            args: None,
+            extensions: vec!["Cargo.toml".into()],
+        },
+    );
+    m.insert(
+        "cargo-run".into(),
+        GlobalTaskConfig {
+            command: "cargo run".into(),
+            args: None,
+            extensions: vec!["Cargo.toml".into()],
+        },
+    );
+    m.insert(
+        "docker-up".into(),
+        GlobalTaskConfig {
+            command: "docker compose up".into(),
+            args: None,
+            extensions: vec!["docker-compose.yml".into(), "compose.yml".into()],
+        },
+    );
+    m.insert(
+        "docker-down".into(),
+        GlobalTaskConfig {
+            command: "docker compose down".into(),
+            args: None,
+            extensions: vec!["docker-compose.yml".into(), "compose.yml".into()],
+        },
+    );
+    m.insert(
+        "make-build".into(),
+        GlobalTaskConfig {
+            command: "make build".into(),
+            args: None,
+            extensions: vec!["Makefile".into(), "makefile".into()],
+        },
+    );
+    m
+}
+
 fn default_true() -> bool {
     true
 }

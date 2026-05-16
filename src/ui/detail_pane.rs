@@ -9,6 +9,7 @@ use ratatui::{
 use crate::app::App;
 use crate::docker::docker_available;
 use crate::github::CiStatus;
+use crate::task::TaskSource;
 
 pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     if app.filtered_indices.is_empty() {
@@ -23,14 +24,15 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    let [row1_area, row2_area, row3_area, docker_area, row4_area, tmux_area, row5_area] =
+    let [row1_area, row2_area, row3_area, task_area, docker_area, row4_area, tmux_area, row5_area] =
         Layout::vertical([
             Constraint::Length(3),
             Constraint::Length(3),
             Constraint::Length(2),
+            Constraint::Fill(1),
             Constraint::Length(3),
             Constraint::Length(2),
-            Constraint::Length(2),
+            Constraint::Length(3),
             Constraint::Fill(1),
         ])
         .areas(inner);
@@ -101,6 +103,42 @@ pub fn render_detail(app: &App, area: Rect, frame: &mut Frame) {
     ]);
     let row3 = Paragraph::new(vec![file_counts_line, Line::from("")]);
     frame.render_widget(row3, row3_area);
+
+    // ── Tasks section ─────────────────────────────────────────────
+    let project_path = project.path.to_string_lossy().to_string();
+    let tasks = app.project_tasks.get(&project_path);
+
+    let mut task_lines = vec![Line::from(vec![
+        Span::styled("Tasks:", Style::new().fg(app.config.theme.muted_color())),
+    ])];
+
+    match tasks {
+        Some(task_list) if !task_list.is_empty() => {
+            for t in task_list {
+                let src = match &t.source {
+                    TaskSource::AutoDetected(d) => format!(" [{}]", d),
+                    TaskSource::Global => " [global]".to_string(),
+                    TaskSource::Custom => " [custom]".to_string(),
+                };
+                task_lines.push(Line::from(vec![
+                    Span::styled(
+                        format!(" {}", t.name),
+                        Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(" ○ idle", Style::new().fg(Color::DarkGray)),
+                    Span::styled(src, Style::new().fg(Color::DarkGray)),
+                ]));
+            }
+        }
+        _ => {
+            task_lines.push(Line::from(vec![
+                Span::styled("  No tasks", Style::new().fg(app.config.theme.muted_color())),
+            ]));
+        }
+    }
+
+    let task_widget = Paragraph::new(task_lines);
+    frame.render_widget(task_widget, task_area);
 
     // ── Docker section ────────────────────────────────────────────
     let docker_containers = crate::docker::get_containers_for_project(&project.path, &app.containers);

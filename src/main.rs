@@ -21,6 +21,7 @@ mod docker;
 mod git;
 mod github;
 mod project;
+mod task;
 mod tmux_mod;
 mod ui;
 

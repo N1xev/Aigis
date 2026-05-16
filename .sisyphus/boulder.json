@@ -1,12 +1,12 @@
 {
-  "active_plan": "/home/samouly/Projects/Rust/Aigis/.sisyphus/plans/aigis-dev-hub.md",
-  "started_at": "2026-05-15T01:42:32.529Z",
+  "active_plan": "/home/samouly/Projects/Rust/Aigis/.sisyphus/plans/aigis-task-runner.md",
+  "started_at": "2026-05-16T13:52:05.426Z",
   "session_ids": [
     "ses_1d6ed2b5cffeJ3OBxKQs4aG7BL"
   ],
-  "plan_name": "aigis-dev-hub",
+  "plan_name": "aigis-task-runner",
   "agent": "atlas",
-  "current_phase": 1,
-  "completed_phases": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
-  "progress": "Theme expansion + nested projects done, continuing with UI overhaul"
+  "current_phase": 0,
+  "completed_phases": [],
+  "progress": "Starting T1: Task auto-detection + merge logic + config schema"
 }
