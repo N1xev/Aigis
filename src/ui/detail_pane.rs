@@ -124,6 +124,9 @@ fn render_project_info(app: &App, project: &crate::project::Project, git_status:
         }
     }
 
+    // 1 line padding at bottom
+    lines.push(Line::from(""));
+
     let para = Paragraph::new(lines).wrap(Wrap { trim: false });
     frame.render_widget(para, inner);
 }
@@ -197,6 +200,8 @@ fn render_task_list(app: &App, project: &crate::project::Project, area: Rect, fr
             task_lines.push(Line::from(vec![
                 Span::styled(" [l]ogs  [h]istory", Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD)),
             ]));
+            // 1 line padding at bottom
+            task_lines.push(Line::from(""));
         }
         _ => {
             task_lines.push(Line::from(Span::styled(" No tasks detected", Style::new().fg(theme.muted_color()))));

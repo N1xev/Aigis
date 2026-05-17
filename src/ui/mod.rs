@@ -59,7 +59,7 @@ pub fn render(app: &App, frame: &mut Frame) {
             format!("  Search: /{}", app.search_query)
         };
         let search_bar = Paragraph::new(search_text)
-            .style(Style::new().bg(app.config.theme.accent_color()).fg(app.config.theme.text_color()));
+            .style(Style::new().bg(app.config.theme.accent_color()).fg(app.config.theme.muted_color()));
         frame.render_widget(search_bar, search_area);
     }
 
@@ -195,7 +195,7 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
         .take(visible_rows)
         .map(|&i| {
             let p = &app.projects[i];
-            let name_span = Span::styled(format!(" {}", &p.name), Style::new().fg(app.config.theme.text_color()));
+            let name_span = Span::styled(format!("  {}", &p.name), Style::new().fg(app.config.theme.text_color()));
             let branch_span = match &p.git_status {
                 Some(gs) => {
                     let color = app.config.theme.branch_color(gs.untracked > 0, gs.dirty);
@@ -303,29 +303,16 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
         spans.extend(btn("r", "restart"));
         spans.push(sep());
 
-        // ── Group 4: Logs ──
-        let has_running_task = app.selected_project_key().and_then(|key| {
-            app.project_tasks.get(&key).map(|tasks| {
-                tasks.iter().any(|t| {
-                    let tk = format!("{}:{}", key, t.name);
-                    app.running_tasks.contains_key(&tk)
-                })
-            })
-        }).unwrap_or(false);
-        if has_running_task {
-            spans.extend(btn("l", "logs"));
-        } else {
-            spans.extend(btn("l", "git-log"));
-        }
+        // ── Group 4: Logs & History ──
+        spans.extend(btn("l", "logs"));
+        spans.extend(btn("h", "history"));
+        spans.extend(btn("Ctrl+d", "dash"));
         spans.push(sep());
 
-        // ── Group 5: Navigation ──
-        spans.extend(btn("Tab", "activity"));
+        // ── Group 5: Navigation & Quit ──
         spans.extend(btn("?", "help"));
-        spans.push(sep());
-
-        // ── Quit ──
-        spans.extend(vec![Span::raw(" "), key("q"), label("quit")]);
+        spans.extend(btn("Tab", "activity"));
+        spans.extend(btn("q", "quit"));
     }
 
     let line = Line::from(spans);

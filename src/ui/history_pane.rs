@@ -30,7 +30,7 @@ pub fn render_history(app: &App, frame: &mut Frame) {
 
         let mut left_lines: Vec<Line> = Vec::new();
         left_lines.push(Line::from(vec![Span::styled(
-            " #  Started       Dur   Exit  Status",
+            format!(" {:>3} {:<12} {:<5} {:<4}  Status", "#", "Started", "Dur", "Exit"),
             Style::new()
                 .fg(app.config.theme.accent_color())
                 .add_modifier(Modifier::BOLD),
@@ -45,7 +45,7 @@ pub fn render_history(app: &App, frame: &mut Frame) {
             for (i, run) in runs.iter().enumerate().rev() {
                 let run_num = runs.len() - i;
                 let is_selected = i == runs.len() - 1 - app.history_selected_index;
-                let started = &run.started_at[..19.min(run.started_at.len())];
+                let started = &run.started_at[..12.min(run.started_at.len())];
                 let dur = run
                     .duration_secs
                     .map_or("-".to_string(), |s| format!("{}s", s));

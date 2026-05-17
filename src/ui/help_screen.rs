@@ -117,7 +117,7 @@ pub fn render_help(app: &App, frame: &mut Frame) {
 fn key_line(theme: &Theme, key: &str, desc: &'static str) -> Line<'static> {
     Line::from(vec![
         Span::styled(
-            format!("  {key:<16}"),
+            format!("  {key:<20}"),
             Style::new()
                 .fg(theme.accent_color())
                 .add_modifier(Modifier::BOLD),
