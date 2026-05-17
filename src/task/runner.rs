@@ -108,6 +108,8 @@ pub fn start_task(
         port: None,
         restart_count: 0,
         last_restart_at: None,
+        log_follow: true,
+        log_scroll: 0,
     })
 }
 

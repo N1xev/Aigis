@@ -32,23 +32,16 @@ pub fn render_help(app: &App, frame: &mut Frame) {
 
     let mut lines: Vec<Line> = Vec::new();
 
-    // ── Title bar ──────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
         " Aigis Help ",
         Style::new()
-            .bg(theme.accent_color())
-            .fg(Color::White)
+            .fg(theme.header_color())
             .add_modifier(Modifier::BOLD),
-    )));
-    lines.push(Line::from(Span::styled(
-        "  ─────────────────────────────────────────",
-        Style::new().fg(theme.muted_color()),
     )));
     lines.push(Line::from(""));
 
-    // ── Navigation ────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
-        " ── Navigation ──",
+        " Navigation ",
         Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
     lines.push(Line::from(""));
@@ -58,9 +51,8 @@ pub fn render_help(app: &App, frame: &mut Frame) {
     lines.push(key_line(theme, "Esc", "Cancel search / close panel"));
     lines.push(Line::from(""));
 
-    // ── Actions ───────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
-        " ── Actions ──",
+        " Actions ",
         Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
     lines.push(Line::from(""));
@@ -77,10 +69,9 @@ pub fn render_help(app: &App, frame: &mut Frame) {
     lines.push(key_line(theme, "F2", "Settings overlay"));
     lines.push(Line::from(""));
 
-    // ── Integrations ──────────────────────────────────────────
     if integrations_avail {
         lines.push(Line::from(Span::styled(
-            " ── Integrations ──",
+            " Integrations ",
             Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
         )));
         lines.push(Line::from(""));
@@ -90,9 +81,8 @@ pub fn render_help(app: &App, frame: &mut Frame) {
         lines.push(Line::from(""));
     }
 
-    // ── General ───────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
-        " ── General ──",
+        " General ",
         Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
     lines.push(Line::from(""));
@@ -101,21 +91,10 @@ pub fn render_help(app: &App, frame: &mut Frame) {
     lines.push(key_line(theme, "Ctrl+c", "Force quit"));
     lines.push(Line::from(""));
 
-    // ── Footer ────────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
-        "  ─────────────────────────────────────────",
+        format!(" Aigis v{version}  |  Esc/q to close"),
         Style::new().fg(theme.muted_color()),
     )));
-    lines.push(Line::from(vec![
-        Span::styled(
-            format!(" Aigis v{version}"),
-            Style::new().fg(theme.muted_color()),
-        ),
-        Span::styled(
-            "  │  Esc/q to close",
-            Style::new().fg(theme.muted_color()),
-        ),
-    ]));
 
     let paragraph = Paragraph::new(lines)
         .block(

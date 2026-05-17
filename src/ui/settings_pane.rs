@@ -26,23 +26,16 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     let mut lines: Vec<Line> = Vec::new();
     let theme = &app.config.theme;
 
-    // ── Title bar ───────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
         " Settings ",
         Style::new()
-            .bg(theme.accent_color())
-            .fg(Color::White)
+            .fg(theme.header_color())
             .add_modifier(Modifier::BOLD),
-    )));
-    lines.push(Line::from(Span::styled(
-        "  ─────────────────────────────────────────",
-        Style::new().fg(theme.muted_color()),
     )));
     lines.push(Line::from(""));
 
-    // ── Integrations section ──
     lines.push(Line::from(Span::styled(
-        " ── Integrations ──",
+        " Integrations ",
         Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
     lines.push(Line::from(""));
@@ -88,9 +81,8 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
 
     lines.push(Line::from(""));
 
-    // ── Configuration section ──
     lines.push(Line::from(Span::styled(
-        " ── Configuration ──",
+        " Configuration ",
         Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
     lines.push(Line::from(""));
@@ -221,9 +213,8 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
 
     lines.push(Line::from(""));
 
-    // ── Appearance section ──
     lines.push(Line::from(Span::styled(
-        " ── Appearance ──",
+        " Appearance ",
         Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
     lines.push(Line::from(""));
@@ -318,12 +309,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     }
     lines.push(Line::from(corner_spans));
 
-    // ── Footer ──────────────────────────────────────────────────
     lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        "  ─────────────────────────────────────────",
-        Style::new().fg(theme.muted_color()),
-    )));
     lines.push(Line::from(Span::styled(
         " Esc: save & close  Enter: toggle",
         Style::new().fg(theme.muted_color()),

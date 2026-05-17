@@ -170,6 +170,8 @@ impl App {
                 instance.pid = Some(saved.pid);
                 instance.status = TaskStatus::Running;
                 instance.started_at = Some(SystemTime::now()); // approximate
+                instance.log_follow = true;
+                instance.log_scroll = 0;
                 running_tasks.insert(task_key.clone(), instance);
             }
         }

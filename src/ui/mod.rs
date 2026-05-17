@@ -32,14 +32,12 @@ pub fn render(app: &App, frame: &mut Frame) {
             Constraint::Length(1), // header
             Constraint::Length(1), // search bar
             Constraint::Fill(1),   // main content
-            Constraint::Length(1), // separator
             Constraint::Length(1), // status bar
         ]
     } else {
         vec![
             Constraint::Length(1), // header
             Constraint::Fill(1),   // main content
-            Constraint::Length(1), // separator
             Constraint::Length(1), // status bar
         ]
     };
@@ -47,8 +45,7 @@ pub fn render(app: &App, frame: &mut Frame) {
     let chunks = Layout::vertical(constraints).split(frame.area());
     let header_area = chunks[0];
     let main_area = if has_search { chunks[2] } else { chunks[1] };
-    let separator_area = if has_search { chunks[3] } else { chunks[2] };
-    let status_area = if has_search { chunks[4] } else { chunks[3] };
+    let status_area = if has_search { chunks[3] } else { chunks[2] };
 
     // ── Header bar ──────────────────────────────────────────────
     render_header(app, header_area, frame);
@@ -83,9 +80,6 @@ pub fn render(app: &App, frame: &mut Frame) {
             }
         }
     }
-
-    // ── Separator ──────────────────────────────────────────────
-    render_separator(app, separator_area, frame);
 
     // ── Status bar ──────────────────────────────────────────────
     render_status(app, has_search, status_area, frame);
@@ -140,51 +134,35 @@ fn render_header(app: &App, area: Rect, frame: &mut Frame) {
 
     let mut spans: Vec<Span> = Vec::new();
 
-    // Left border + title
-    spans.push(Span::styled("┌─", Style::new().fg(theme.muted_color())));
     spans.push(Span::styled(
-        " Aigis ",
+        "▐ Aigis ▌",
         Style::new()
             .fg(theme.accent_color())
             .add_modifier(Modifier::BOLD),
     ));
 
-    // Right content: running count (if any) + project count + border end
     let mut right_spans: Vec<Span> = Vec::new();
-    if running_count > 0 {
-        right_spans.push(Span::styled(
-            format!(" {} running ", running_count),
-            Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
-        ));
-    }
     right_spans.push(Span::styled(
         format!(" {} projects ", app.projects.len()),
         Style::new().fg(theme.muted_color()),
     ));
-    right_spans.push(Span::styled("─┐", Style::new().fg(theme.muted_color())));
+    if running_count > 0 {
+        right_spans.push(Span::styled(
+            format!("{} running ", running_count),
+            Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
+        ));
+    }
 
-    // Fill remaining space between left and right with ─
     let left_w: usize = spans.iter().map(|s| s.content.chars().count()).sum();
     let right_w: usize = right_spans.iter().map(|s| s.content.chars().count()).sum();
     let filler_len = width.saturating_sub(left_w + right_w);
-    let filler = Span::styled("─".repeat(filler_len), Style::new().fg(theme.muted_color()));
+    let filler = Span::styled(" ".repeat(filler_len), Style::new().fg(theme.muted_color()));
 
     spans.push(filler);
     spans.extend(right_spans);
 
     let line = Line::from(spans);
     let para = Paragraph::new(line).style(bg);
-    frame.render_widget(para, area);
-}
-
-// ── Separator ────────────────────────────────────────────────
-
-fn render_separator(app: &App, area: Rect, frame: &mut Frame) {
-    let theme = &app.config.theme;
-    let width = area.width as usize;
-    let line_str = "─".repeat(width);
-    let line = Line::from(Span::styled(line_str, Style::new().fg(theme.muted_color())));
-    let para = Paragraph::new(line).style(Style::new().bg(Color::Indexed(236)));
     frame.render_widget(para, area);
 }
 
@@ -310,9 +288,6 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
 
     let mut spans: Vec<Span> = Vec::new();
 
-    // Left border
-    spans.push(Span::styled("┌─ ", Style::new().fg(theme.muted_color())));
-
     if is_dashboard {
         spans.extend(btn("Tab", "back"));
         spans.push(sep());
@@ -359,9 +334,6 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
         spans.extend(btn("?", "help"));
         spans.extend(btn("q", "quit"));
     }
-
-    // Right border
-    spans.push(Span::styled(" ─┐", Style::new().fg(theme.muted_color())));
 
     let line = Line::from(spans);
     let para = Paragraph::new(line).style(bg);

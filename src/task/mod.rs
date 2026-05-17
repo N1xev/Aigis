@@ -79,6 +79,8 @@ pub struct TaskInstance {
     pub port: Option<u16>,
     pub restart_count: u32,
     pub last_restart_at: Option<SystemTime>,
+    pub log_follow: bool,
+    pub log_scroll: usize,
 }
 
 impl TaskInstance {
@@ -95,6 +97,8 @@ impl TaskInstance {
             port: None,
             restart_count: 0,
             last_restart_at: None,
+            log_follow: true,
+            log_scroll: 0,
         }
     }
 }
