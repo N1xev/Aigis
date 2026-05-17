@@ -4,6 +4,9 @@ use std::path::PathBuf;
 use ratatui::style::Color;
 use serde::{Deserialize, Serialize};
 
+fn default_border_style() -> String { "rounded".to_string() }
+fn default_corner_style() -> String { "rounded".to_string() }
+
 /// Top-level application configuration, loaded from `~/.config/aigis/config.toml`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -67,6 +70,10 @@ pub struct Theme {
     pub text: String,
     #[serde(default = "default_muted")]
     pub muted: String,
+    #[serde(default = "default_border_style")]
+    pub border_style: String,  // "rounded", "single", "double", "dots", "dashes"
+    #[serde(default = "default_corner_style")]
+    pub corner_style: String,  // "rounded", "sharp", "plus"
 }
 
 /// Runtime settings (toggles, theme selection).
@@ -163,6 +170,8 @@ impl Default for Theme {
             background: default_background(),
             text: default_text(),
             muted: default_muted(),
+            border_style: default_border_style(),
+            corner_style: default_corner_style(),
         }
     }
 }
@@ -243,6 +252,18 @@ impl Theme {
         color_from_string(&self.muted)
     }
 
+    /// Border character set based on the configured border style.
+    pub fn border_set(&self) -> ratatui::symbols::border::Set<'_> {
+        match self.border_style.as_str() {
+            "single" => ratatui::symbols::border::PLAIN,
+            "double" => ratatui::symbols::border::DOUBLE,
+            "thick" => ratatui::symbols::border::THICK,
+            "dots" => ratatui::symbols::border::LIGHT_QUADRUPLE_DASHED,
+            "dashes" => ratatui::symbols::border::LIGHT_DOUBLE_DASHED,
+            _ => ratatui::symbols::border::ROUNDED,
+        }
+    }
+
     /// Apply a named preset to this theme.
     pub fn preset(name: &str) -> Self {
         match name {
@@ -250,66 +271,109 @@ impl Theme {
                 clean_branch: "#9ccfd8".into(), dirty_branch: "#f6c177".into(), untracked_branch: "#eb6f92".into(),
                 header: "#c4a7e7".into(), accent: "#ebbcba".into(), highlight: "#9ccfd8".into(),
                 background: "#191724".into(), text: "#e0def4".into(), muted: "#6e6a86".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             "rose-pine-moon" => Self {
                 clean_branch: "#9ccfd8".into(), dirty_branch: "#f6c177".into(), untracked_branch: "#eb6f92".into(),
                 header: "#c4a7e7".into(), accent: "#ea9a97".into(), highlight: "#3e8fb0".into(),
                 background: "#232136".into(), text: "#e0def4".into(), muted: "#6e6a86".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             "catppuccin-mocha" => Self {
                 clean_branch: "#a6e3a1".into(), dirty_branch: "#f9e2af".into(), untracked_branch: "#f38ba8".into(),
                 header: "#89b4fa".into(), accent: "#cba6f7".into(), highlight: "#89dceb".into(),
                 background: "#1e1e2e".into(), text: "#cdd6f4".into(), muted: "#6c7086".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             "catppuccin-latte" => Self {
                 clean_branch: "#40a02b".into(), dirty_branch: "#df8e1d".into(), untracked_branch: "#d20f39".into(),
                 header: "#1e66f5".into(), accent: "#8839ef".into(), highlight: "#04a5e5".into(),
                 background: "#eff1f5".into(), text: "#4c4f69".into(), muted: "#9ca0b0".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             "tokyo-night" => Self {
                 clean_branch: "#9ece6a".into(), dirty_branch: "#e0af68".into(), untracked_branch: "#f7768e".into(),
                 header: "#7aa2f7".into(), accent: "#bb9af7".into(), highlight: "#73daca".into(),
                 background: "#1a1b26".into(), text: "#c0caf5".into(), muted: "#565f89".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             "tokyo-night-storm" => Self {
                 clean_branch: "#9ece6a".into(), dirty_branch: "#e0af68".into(), untracked_branch: "#f7768e".into(),
                 header: "#7aa2f7".into(), accent: "#bb9af7".into(), highlight: "#73daca".into(),
                 background: "#24283b".into(), text: "#c0caf5".into(), muted: "#565f89".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             "dracula" => Self {
                 clean_branch: "#50fa7b".into(), dirty_branch: "#f1fa8c".into(), untracked_branch: "#ff5555".into(),
                 header: "#bd93f9".into(), accent: "#ff79c6".into(), highlight: "#8be9fd".into(),
                 background: "#282a36".into(), text: "#f8f8f2".into(), muted: "#6272a4".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             "nord" => Self {
                 clean_branch: "#a3be8c".into(), dirty_branch: "#ebcb8b".into(), untracked_branch: "#bf616a".into(),
                 header: "#81a1c1".into(), accent: "#b48ead".into(), highlight: "#88c0d0".into(),
                 background: "#2e3440".into(), text: "#eceff4".into(), muted: "#616e88".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             "solarized-dark" => Self {
                 clean_branch: "#859900".into(), dirty_branch: "#b58900".into(), untracked_branch: "#dc322f".into(),
                 header: "#268bd2".into(), accent: "#d33682".into(), highlight: "#2aa198".into(),
                 background: "#002b36".into(), text: "#839496".into(), muted: "#586e75".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             "gruvbox-dark" => Self {
                 clean_branch: "#b8bb26".into(), dirty_branch: "#fabd2f".into(), untracked_branch: "#fb4934".into(),
                 header: "#83a598".into(), accent: "#d3869b".into(), highlight: "#8ec07c".into(),
                 background: "#282828".into(), text: "#ebdbb2".into(), muted: "#928374".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             "one-dark" => Self {
                 clean_branch: "#98c379".into(), dirty_branch: "#e5c07b".into(), untracked_branch: "#e06c75".into(),
                 header: "#61afef".into(), accent: "#c678dd".into(), highlight: "#56b6c2".into(),
                 background: "#282c34".into(), text: "#abb2bf".into(), muted: "#5c6370".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             "everforest" => Self {
                 clean_branch: "#a7c080".into(), dirty_branch: "#dbbc7f".into(), untracked_branch: "#e67e80".into(),
                 header: "#7fbbb3".into(), accent: "#d699b6".into(), highlight: "#83c092".into(),
                 background: "#2d353b".into(), text: "#d3c6aa".into(), muted: "#859289".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             "monochrome" => Self {
                 clean_branch: "white".into(), dirty_branch: "white".into(), untracked_branch: "white".into(),
                 header: "white".into(), accent: "white".into(), highlight: "white".into(),
                 background: "black".into(), text: "white".into(), muted: "darkgray".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
+            },
+            "ayu-dark" => Self {
+                clean_branch: "#bae67e".into(), dirty_branch: "#ffd580".into(), untracked_branch: "#f28779".into(),
+                header: "#5ccfe6".into(), accent: "#ffa759".into(), highlight: "#d4bfff".into(),
+                background: "#1f2430".into(), text: "#cbccc6".into(), muted: "#5c6773".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
+            },
+            "monokai" => Self {
+                clean_branch: "#a9dc76".into(), dirty_branch: "#ffd866".into(), untracked_branch: "#ff6188".into(),
+                header: "#78dce8".into(), accent: "#ab9df2".into(), highlight: "#fc9867".into(),
+                background: "#2d2a2e".into(), text: "#fcfcfa".into(), muted: "#727072".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
+            },
+            "synthwave" => Self {
+                clean_branch: "#72f1b8".into(), dirty_branch: "#ffe66d".into(), untracked_branch: "#fe4450".into(),
+                header: "#36f9f6".into(), accent: "#ff7edb".into(), highlight: "#b6a1ff".into(),
+                background: "#262335".into(), text: "#e2e2e2".into(), muted: "#6c6a84".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
+            },
+            "github-dark" => Self {
+                clean_branch: "#3fb950".into(), dirty_branch: "#d29922".into(), untracked_branch: "#ff7b72".into(),
+                header: "#58a6ff".into(), accent: "#bc8cff".into(), highlight: "#f0883e".into(),
+                background: "#0d1117".into(), text: "#e6edf3".into(), muted: "#848d97".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
+            },
+            "night-owl" => Self {
+                clean_branch: "#22da6e".into(), dirty_branch: "#ffcb8b".into(), untracked_branch: "#ef5350".into(),
+                header: "#82aaff".into(), accent: "#c792ea".into(), highlight: "#7fdbca".into(),
+                background: "#011627".into(), text: "#d6deeb".into(), muted: "#637777".into(),
+                border_style: "rounded".into(), corner_style: "rounded".into(),
             },
             _ => Self::preset("rose-pine"),
         }
@@ -362,6 +426,8 @@ pub const THEME_PRESETS: &[&str] = &[
     "solarized-dark", "gruvbox-dark",
     "one-dark", "everforest",
     "monochrome",
+    "ayu-dark", "monokai", "synthwave",
+    "github-dark", "night-owl",
 ];
 
 /// Save configuration to the default path (`~/.config/aigis/config.toml`).

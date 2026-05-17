@@ -134,6 +134,7 @@ pub fn render_log_overlay(app: &App, frame: &mut Frame, scroll: usize, follow: b
         .block(
             Block::default()
                 .borders(Borders::ALL)
+                .border_set(app.config.theme.border_set())
                 .title(title)
                 .title_alignment(ratatui::layout::Alignment::Left)
                 .style(Style::new().fg(app.config.theme.text_color())),
@@ -292,6 +293,7 @@ pub fn render_log_dashboard(app: &App, frame: &mut Frame) {
         .block(
             Block::default()
                 .borders(Borders::ALL)
+                .border_set(app.config.theme.border_set())
                 .title(title)
                 .title_alignment(ratatui::layout::Alignment::Left)
                 .style(Style::new().fg(app.config.theme.text_color())),

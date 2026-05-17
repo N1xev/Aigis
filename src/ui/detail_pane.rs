@@ -4,7 +4,7 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Paragraph, Wrap},
+    widgets::{Block, Borders, Paragraph, Wrap},
     Frame,
 };
 
@@ -33,7 +33,10 @@ fn render_project_info(app: &App, project: &crate::project::Project, git_status:
 
     let theme = &app.config.theme;
 
-    let block = Block::bordered().title("Info");
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_set(app.config.theme.border_set())
+        .title("Info");
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
@@ -126,7 +129,10 @@ fn render_project_info(app: &App, project: &crate::project::Project, git_status:
 }
 
 fn render_task_list(app: &App, project: &crate::project::Project, area: Rect, frame: &mut Frame) {
-    let block = Block::bordered().title(" Tasks ");
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_set(app.config.theme.border_set())
+        .title(" Tasks ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
 

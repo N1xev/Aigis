@@ -2,7 +2,7 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Clear, Paragraph, Wrap},
+    widgets::{Block, Borders, Clear, Paragraph, Wrap},
     Frame,
 };
 
@@ -92,7 +92,12 @@ pub fn render_history(app: &App, frame: &mut Frame) {
         }
 
         let left_para = Paragraph::new(left_lines)
-            .block(Block::bordered().title(" Runs "))
+            .block(
+                Block::default()
+                    .borders(Borders::ALL)
+                    .border_set(app.config.theme.border_set())
+                    .title(" Runs "),
+            )
             .wrap(Wrap { trim: false });
         frame.render_widget(left_para, left_area);
 
@@ -148,12 +153,22 @@ pub fn render_history(app: &App, frame: &mut Frame) {
             }
 
             let right_para = Paragraph::new(right_lines)
-                .block(Block::bordered().title(" Log "))
+                .block(
+                    Block::default()
+                        .borders(Borders::ALL)
+                        .border_set(app.config.theme.border_set())
+                        .title(" Log "),
+                )
                 .wrap(Wrap { trim: false });
             frame.render_widget(right_para, right_area);
         } else {
             let right_para = Paragraph::new("Select a run to view logs")
-                .block(Block::bordered().title(" Log "))
+                .block(
+                    Block::default()
+                        .borders(Borders::ALL)
+                        .border_set(app.config.theme.border_set())
+                        .title(" Log "),
+                )
                 .wrap(Wrap { trim: false });
             frame.render_widget(right_para, right_area);
         }

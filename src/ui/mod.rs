@@ -2,7 +2,7 @@ use ratatui::{
     layout::{Alignment, Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Clear, List, ListItem, Paragraph},
+    widgets::{Block, Borders, Clear, List, ListItem, Paragraph},
     Frame,
 };
 
@@ -216,7 +216,9 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
         })
         .collect();
 
-    let list = Block::bordered()
+    let list = Block::default()
+        .borders(Borders::ALL)
+        .border_set(app.config.theme.border_set())
         .title("Projects")
         .style(Style::new().fg(app.config.theme.text_color()));
 

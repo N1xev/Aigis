@@ -2,14 +2,17 @@ use ratatui::{
     layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Paragraph},
+    widgets::{Block, Borders, Paragraph},
     Frame,
 };
 use crate::app::App;
 
 pub fn render_dashboard(app: &App, area: Rect, frame: &mut Frame) {
     let theme = &app.config.theme;
-    let block = Block::bordered().title(" Dashboard ");
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_set(app.config.theme.border_set())
+        .title(" Dashboard ");
     let inner = block.inner(area);
     frame.render_widget(block, area);
 

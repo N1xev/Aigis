@@ -2,7 +2,7 @@ use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Paragraph},
+    widgets::{Block, Borders, Paragraph},
     Frame,
 };
 
@@ -11,7 +11,10 @@ use crate::app::App;
 /// Render the activity feed showing recent commits grouped by date.
 pub fn render_activity(app: &App, area: Rect, frame: &mut Frame) {
     let theme = &app.config.theme;
-    let block = Block::bordered().title("Activity");
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_set(app.config.theme.border_set())
+        .title("Activity");
     let inner = block.inner(area);
     frame.render_widget(block, area);
 

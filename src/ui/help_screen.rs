@@ -2,7 +2,7 @@ use ratatui::{
     layout::{Alignment, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Clear, Paragraph},
+    widgets::{Block, Borders, Clear, Paragraph},
     Frame,
 };
 
@@ -104,7 +104,9 @@ pub fn render_help(app: &App, frame: &mut Frame) {
 
     let paragraph = Paragraph::new(lines)
         .block(
-            Block::bordered()
+            Block::default()
+                .borders(Borders::ALL)
+                .border_set(theme.border_set())
                 .title(" Help ")
                 .style(Style::new().fg(theme.text_color())),
         )

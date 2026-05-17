@@ -2,7 +2,7 @@ use ratatui::{
     layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Clear, Paragraph},
+    widgets::{Block, Borders, Clear, Paragraph},
     Frame,
 };
 
@@ -214,7 +214,9 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     )));
 
     let paragraph = Paragraph::new(lines).block(
-        Block::bordered()
+        Block::default()
+            .borders(Borders::ALL)
+            .border_set(app.config.theme.border_set())
             .title(" Settings ")
             .style(Style::new().fg(app.config.theme.text_color())),
     );
