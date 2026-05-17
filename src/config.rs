@@ -235,14 +235,10 @@ impl Theme {
         color_from_string(&self.background)
     }
 
-    /// Primary text colour.
-    #[allow(dead_code)]
     pub fn text_color(&self) -> Color {
         color_from_string(&self.text)
     }
 
-    /// Muted / secondary text colour.
-    #[allow(dead_code)]
     pub fn muted_color(&self) -> Color {
         color_from_string(&self.muted)
     }

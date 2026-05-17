@@ -13,6 +13,7 @@ use crate::config::Theme;
 #[allow(clippy::vec_init_then_push)]
 pub fn render_help(app: &App, frame: &mut Frame) {
     let area = frame.area();
+    let theme = &app.config.theme;
     let version = env!("CARGO_PKG_VERSION");
 
     let overlay_w = (area.width as f32 * 0.7) as u16;
@@ -34,79 +35,79 @@ pub fn render_help(app: &App, frame: &mut Frame) {
     lines.push(Line::from(Span::styled(
         " Aigis Help",
         Style::new()
-            .fg(app.config.theme.header_color())
+            .fg(theme.header_color())
             .add_modifier(Modifier::BOLD),
     )));
     lines.push(Line::from(""));
 
     // ── Navigation ────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
-        " Navigation",
-        Style::new().fg(app.config.theme.muted_color()),
+        " ── Navigation ──",
+        Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
-    lines.push(key_line(&app.config.theme, "\u{2191} / \u{2193}", "Navigate between projects"));
-    lines.push(key_line(&app.config.theme, "/", "Open search / filter"));
-    lines.push(key_line(&app.config.theme, "Tab", "Toggle activity feed"));
-    lines.push(key_line(&app.config.theme, "Esc", "Cancel search / close panel"));
+    lines.push(key_line(theme, "\u{2191} / \u{2193}", "Navigate between projects"));
+    lines.push(key_line(theme, "/", "Open search / filter"));
+    lines.push(key_line(theme, "Tab", "Toggle activity feed"));
+    lines.push(key_line(theme, "Esc", "Cancel search / close panel"));
     lines.push(Line::from(""));
 
     // ── Actions ───────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
-        " Actions",
-        Style::new().fg(app.config.theme.muted_color()),
+        " ── Actions ──",
+        Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
-    lines.push(key_line(&app.config.theme, "o/Enter", "Open project in editor"));
-    lines.push(key_line(&app.config.theme, "s", "Start selected task"));
-    lines.push(key_line(&app.config.theme, "x", "Stop running task"));
-    lines.push(key_line(&app.config.theme, "r", "Restart running task"));
-    lines.push(key_line(&app.config.theme, "S", "Open shell in project dir"));
-    lines.push(key_line(&app.config.theme, "t", "Run project tests"));
-    lines.push(key_line(&app.config.theme, "l", "Git log overlay"));
-    lines.push(key_line(&app.config.theme, "L", "Open lazygit (external)"));
-    lines.push(key_line(&app.config.theme, "F2", "Settings overlay"));
+    lines.push(key_line(theme, "o/Enter", "Open project in editor"));
+    lines.push(key_line(theme, "s", "Start selected task"));
+    lines.push(key_line(theme, "x", "Stop running task"));
+    lines.push(key_line(theme, "r", "Restart running task"));
+    lines.push(key_line(theme, "S", "Open shell in project dir"));
+    lines.push(key_line(theme, "t", "Run project tests"));
+    lines.push(key_line(theme, "l", "Git log overlay"));
+    lines.push(key_line(theme, "L", "Open lazygit (external)"));
+    lines.push(key_line(theme, "F2", "Settings overlay"));
     lines.push(Line::from(""));
 
     // ── Integrations ──────────────────────────────────────────
     if integrations_avail {
         lines.push(Line::from(Span::styled(
-        " Integrations",
-        Style::new().fg(app.config.theme.muted_color()),
+            " ── Integrations ──",
+            Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
         )));
-        lines.push(key_line(&app.config.theme, "Ctrl+l", "View Docker container logs"));
-        lines.push(key_line(&app.config.theme, "Ctrl+r", "Restart Docker container"));
-        lines.push(key_line(&app.config.theme, "Ctrl+s", "Stop Docker container"));
-        lines.push(key_line(&app.config.theme, "Ctrl+t", "Attach / create tmux session"));
-        lines.push(key_line(&app.config.theme, "Ctrl+k", "Kill tmux session"));
+        lines.push(key_line(theme, "Ctrl+l", "View Docker container logs"));
+        lines.push(key_line(theme, "Ctrl+r", "Restart Docker container"));
+        lines.push(key_line(theme, "Ctrl+s", "Stop Docker container"));
+        lines.push(key_line(theme, "Ctrl+t", "Attach / create tmux session"));
+        lines.push(key_line(theme, "Ctrl+k", "Kill tmux session"));
         lines.push(Line::from(""));
     }
 
     // ── General ───────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
-        " General",
-        Style::new().fg(app.config.theme.muted_color()),
+        " ── General ──",
+        Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
-    lines.push(key_line(&app.config.theme, "q", "Quit Aigis"));
-    lines.push(key_line(&app.config.theme, "?", "Toggle this help screen"));
-    lines.push(key_line(&app.config.theme, "Ctrl+c", "Force quit"));
+    lines.push(key_line(theme, "q", "Quit Aigis"));
+    lines.push(key_line(theme, "?", "Toggle this help screen"));
+    lines.push(key_line(theme, "Ctrl+c", "Force quit"));
     lines.push(Line::from(""));
 
-    // ── Version & close hint ──────────────────────────────────
-    lines.push(Line::from(""));
-    let version_text = format!(" Aigis v{version}");
-    lines.push(Line::from(Span::styled(
-        version_text,
-        Style::new().fg(app.config.theme.muted_color()),
-    )));
-    lines.push(Line::from(Span::styled(
-        " Esc/q to close",
-        Style::new().fg(app.config.theme.muted_color()),
-    )));
+    // ── Footer ────────────────────────────────────────────────
+    lines.push(Line::from(vec![
+        Span::styled(
+            format!(" Aigis v{version}"),
+            Style::new().fg(theme.muted_color()),
+        ),
+        Span::styled(
+            "  │  Esc/q to close",
+            Style::new().fg(theme.muted_color()),
+        ),
+    ]));
 
     let paragraph = Paragraph::new(lines)
         .block(
             Block::bordered()
                 .title(" Help ")
-                .style(Style::new().fg(app.config.theme.text_color())),
+                .style(Style::new().fg(theme.text_color())),
         )
         .alignment(Alignment::Left);
     frame.render_widget(paragraph, overlay);
@@ -115,7 +116,7 @@ pub fn render_help(app: &App, frame: &mut Frame) {
 fn key_line(theme: &Theme, key: &str, desc: &'static str) -> Line<'static> {
     Line::from(vec![
         Span::styled(
-            format!("  {key:<12}"),
+            format!("  {key:<16}"),
             Style::new()
                 .fg(theme.accent_color())
                 .add_modifier(Modifier::BOLD),

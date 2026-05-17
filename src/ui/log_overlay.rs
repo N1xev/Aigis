@@ -95,16 +95,24 @@ pub fn render_log_overlay(app: &App, frame: &mut Frame, scroll: usize, follow: b
         )]
     };
 
+    let line_count = if let Some(ref proj_name) = app.log_viewing_project {
+        if let Some(ref task_name) = app.log_viewing_task {
+            let task_key = format!("{}:{}", proj_name, task_name);
+            app.running_tasks.get(&task_key).map_or(0, |inst| inst.log_buffer.len())
+        } else { 0 }
+    } else { 0 };
+
     let title = format!(
-        " Logs: {}/{} ",
+        " Logs: {}/{}  [{} lines] ",
         app.log_viewing_project.as_deref().unwrap_or("?"),
-        app.log_viewing_task.as_deref().unwrap_or("?")
+        app.log_viewing_task.as_deref().unwrap_or("?"),
+        line_count,
     );
 
     let footer_text = if follow {
-        " Esc/q to close | f: unfollow | Up/Down scroll "
+        " Esc/q close  f:unfollow  ↑/↓ scroll "
     } else {
-        " Esc/q to close | f: follow | Up/Down scroll "
+        " Esc/q close  f:follow  ↑/↓ scroll "
     };
 
     let mut lines = Vec::new();
@@ -259,10 +267,15 @@ pub fn render_log_dashboard(app: &App, frame: &mut Frame) {
         )));
     }
 
+    // Line count
+    let line_count = viewing_task_key
+        .and_then(|k| app.running_tasks.get(k))
+        .map_or(0, |inst| inst.log_buffer.len());
+
     // Footer
     lines.push(Line::from(Span::raw("")));
     lines.push(Line::from(Span::styled(
-        " [Esc/q] close  [←][→/Tab] switch task  [↑/↓] scroll  [f] follow",
+        " Esc/q close  ←/→/Tab switch  ↑/↓ scroll  f follow",
         Style::new().fg(app.config.theme.muted_color()),
     )));
 
@@ -271,7 +284,7 @@ pub fn render_log_dashboard(app: &App, frame: &mut Frame) {
         .as_deref()
         .and_then(|p| Path::new(p).file_name().and_then(|n| n.to_str()))
         .unwrap_or("?");
-    let title = format!(" Log Dashboard: {} ", project_name);
+    let title = format!(" Log Dashboard: {}  [{} lines] ", project_name, line_count);
 
     let para = Paragraph::new(lines)
         .block(

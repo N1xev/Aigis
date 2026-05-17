@@ -195,7 +195,7 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
         .take(visible_rows)
         .map(|&i| {
             let p = &app.projects[i];
-            let name_span = Span::raw(&p.name);
+            let name_span = Span::styled(format!(" {}", &p.name), Style::new().fg(app.config.theme.text_color()));
             let branch_span = match &p.git_status {
                 Some(gs) => {
                     let color = app.config.theme.branch_color(gs.untracked > 0, gs.dirty);
@@ -252,37 +252,56 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
     let theme = &app.config.theme;
     let is_activity = matches!(app.mode, crate::app::AppMode::Activity);
     let is_dashboard = matches!(app.mode, crate::app::AppMode::Dashboard);
-    let btn = |key: &str, label: &str| -> Vec<Span<'static>> {
-        vec![
-            Span::styled(format!(" [{}]", key), Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD)),
-            Span::styled(format!("{} ", label), Style::new().fg(theme.muted_color())),
-        ]
+
+    let key = |k: &str| -> Span<'static> {
+        Span::styled(format!("[{}]", k), Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD))
+    };
+    let label = |l: &str| -> Span<'static> {
+        Span::styled(format!("{} ", l), Style::new().fg(theme.muted_color()))
+    };
+    let sep = || -> Span<'static> {
+        Span::styled(" │ ", Style::new().fg(theme.muted_color()))
+    };
+    let btn = |k: &str, l: &str| -> Vec<Span<'static>> {
+        vec![Span::raw(" "), key(k), label(l)]
     };
 
     let mut spans: Vec<Span> = Vec::new();
+
     if is_dashboard {
         spans.extend(btn("Tab", "back"));
+        spans.push(sep());
         spans.extend(btn("s", "stop"));
         spans.extend(btn("r", "restart"));
-        spans.push(Span::styled(" [q] quit", Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD)));
+        spans.push(sep());
+        spans.extend(vec![Span::raw(" "), key("q"), label("quit")]);
     } else if is_activity {
         spans.extend(btn("Tab", "dashboard"));
-        spans.push(Span::styled(" [q] quit", Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD)));
+        spans.push(sep());
+        spans.extend(vec![Span::raw(" "), key("q"), label("quit")]);
     } else if has_search {
         spans.extend(btn("/", "type to filter"));
+        spans.push(sep());
         spans.extend(btn("Esc", "cancel"));
         spans.extend(btn("Enter", "confirm"));
     } else {
+        // ── Group 1: Search ──
         spans.extend(btn("/", "search"));
-        spans.push(Span::styled(" [←][→] task", Style::new().fg(theme.muted_color())));
+        spans.push(sep());
+
+        // ── Group 2: Project actions ──
         spans.extend(btn("o", "open"));
+        spans.extend(btn("S", "shell"));
+        spans.extend(btn("t", "tests"));
+        spans.push(sep());
+
+        // ── Group 3: Task management ──
         spans.extend(btn("s", "start"));
         spans.extend(btn("x", "stop"));
         spans.extend(btn("r", "restart"));
-        spans.extend(btn("S", "shell"));
-        spans.extend(btn("t", "tests"));
+        spans.push(sep());
 
-        // Check if selected project has a running task
+        // ── Group 4: Logs ──
         let has_running_task = app.selected_project_key().and_then(|key| {
             app.project_tasks.get(&key).map(|tasks| {
                 tasks.iter().any(|t| {
@@ -291,22 +310,20 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
                 })
             })
         }).unwrap_or(false);
-
         if has_running_task {
             spans.extend(btn("l", "logs"));
         } else {
             spans.extend(btn("l", "git-log"));
         }
-        spans.extend(btn("Ctrl+l", "logs"));
-        spans.extend(btn("L", "lazygit"));
-        if crate::docker::docker_available() {
-            spans.extend(btn("Ctrl+r", "restart"));
-            spans.extend(btn("Ctrl+s", "stop"));
-        }
-        spans.extend(btn("F2", "settings"));
-        spans.extend(btn("?", "help"));
+        spans.push(sep());
+
+        // ── Group 5: Navigation ──
         spans.extend(btn("Tab", "activity"));
-        spans.push(Span::styled(" [q] quit", Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD)));
+        spans.extend(btn("?", "help"));
+        spans.push(sep());
+
+        // ── Quit ──
+        spans.extend(vec![Span::raw(" "), key("q"), label("quit")]);
     }
 
     let line = Line::from(spans);
