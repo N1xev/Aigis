@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc;
 use std::time::SystemTime;
 
@@ -13,6 +13,7 @@ use crate::project::{discover_projects, Project};
 use crate::task::log;
 use crate::task::{TaskDef, TaskInstance, TaskSource, TaskStatus};
 
+#[derive(Debug)]
 pub enum AppMode {
     Browse,
     Search,
@@ -26,6 +27,8 @@ pub enum AppMode {
     History,
     Dashboard,
     LogDashboard,
+    Explore,
+    Terminal,
 }
 
 pub enum EventResult {
@@ -38,7 +41,6 @@ pub enum EventResult {
 pub enum Action {
     OpenEditor,
     OpenShell,
-    RunTests,
     OpenGitTool,
     DockerLogs,
     DockerRestart,
@@ -84,6 +86,8 @@ pub struct App {
     pub github_enabled: bool,
     pub docker_enabled: bool,
     pub tmux_enabled: bool,
+    pub selection_mode: bool,
+    pub selected_projects: HashSet<usize>,
     pub project_tasks: HashMap<String, Vec<TaskDef>>,
     pub running_tasks: HashMap<String, TaskInstance>,
     pub task_log_rx: Option<mpsc::Receiver<(String, u8, String)>>,
@@ -98,6 +102,12 @@ pub struct App {
     pub history_log_scroll: usize,
     pub log_dashboard_tab: usize,
     pub history_dashboard_tab: usize,
+    pub explorer_state: Option<crate::ui::file_explorer::ExploreState>,
+    pub term_input: String,
+    pub term_output: VecDeque<(u8, String)>,
+    pub term_history: Vec<String>,
+    pub term_history_pos: Option<usize>,
+    pub term_cwd: Option<std::path::PathBuf>,
 }
 
 impl App {
@@ -215,6 +225,8 @@ impl App {
             github_enabled: gi,
             docker_enabled: di,
             tmux_enabled: ti,
+            selection_mode: false,
+            selected_projects: HashSet::new(),
             project_tasks,
             running_tasks,
             task_log_rx: Some(task_log_rx),
@@ -229,6 +241,12 @@ impl App {
             history_log_scroll: 0,
             log_dashboard_tab: 0,
             history_dashboard_tab: 0,
+            explorer_state: None,
+            term_input: String::new(),
+            term_output: VecDeque::new(),
+            term_history: Vec::new(),
+            term_history_pos: None,
+            term_cwd: None,
         }
     }
 
@@ -320,6 +338,8 @@ impl App {
             AppMode::History => self.handle_history_key(key),
             AppMode::Dashboard => self.handle_dashboard_key(key),
             AppMode::LogDashboard => self.handle_log_dashboard_key(key),
+            AppMode::Terminal => self.handle_terminal_key(key),
+            AppMode::Explore => self.handle_explore_key(key),
             _ => self.handle_browse_key(key),
         }
     }
@@ -714,6 +734,107 @@ impl App {
         }
     }
 
+    fn handle_terminal_key(&mut self, key: KeyEvent) -> EventResult {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.mode = AppMode::Browse;
+                EventResult::Continue
+            }
+            KeyCode::Enter => {
+                let cmd = self.term_input.trim().to_string();
+                if !cmd.is_empty() {
+                    self.term_history.push(cmd.clone());
+                    self.term_history_pos = None;
+                    // Run command in background thread
+                    let cwd = self.term_cwd.clone();
+                    let output = std::process::Command::new("sh")
+                        .args(["-c", &cmd])
+                        .current_dir(cwd.unwrap_or_else(|| std::path::PathBuf::from(".")))
+                        .output();
+                    match output {
+                        Ok(o) => {
+                            let stdout = String::from_utf8_lossy(&o.stdout).to_string();
+                            let stderr = String::from_utf8_lossy(&o.stderr).to_string();
+                            for line in stdout.lines() {
+                                self.term_output.push_back((0, line.to_string()));
+                            }
+                            for line in stderr.lines() {
+                                self.term_output.push_back((1, line.to_string()));
+                            }
+                            // Cap at 1000 lines
+                            while self.term_output.len() > 1000 {
+                                self.term_output.pop_front();
+                            }
+                        }
+                        Err(e) => {
+                            self.term_output.push_back((1, format!("Error: {}", e)));
+                        }
+                    }
+                }
+                self.term_input.clear();
+                EventResult::Continue
+            }
+            KeyCode::Char(c) => {
+                self.term_input.push(c);
+                EventResult::Continue
+            }
+            KeyCode::Backspace => {
+                self.term_input.pop();
+                EventResult::Continue
+            }
+            KeyCode::Up => {
+                if !self.term_history.is_empty() {
+                    let pos = self.term_history_pos.unwrap_or(self.term_history.len());
+                    if pos > 0 {
+                        self.term_history_pos = Some(pos - 1);
+                        self.term_input = self.term_history[pos - 1].clone();
+                    }
+                }
+                EventResult::Continue
+            }
+            KeyCode::Down => {
+                if let Some(pos) = self.term_history_pos {
+                    let next = pos + 1;
+                    if next < self.term_history.len() {
+                        self.term_history_pos = Some(next);
+                        self.term_input = self.term_history[next].clone();
+                    } else {
+                        self.term_history_pos = None;
+                        self.term_input.clear();
+                    }
+                }
+                EventResult::Continue
+            }
+            _ => EventResult::Continue,
+        }
+    }
+
+    fn handle_explore_key(&mut self, key: KeyEvent) -> EventResult {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.explorer_state = None;
+                self.mode = AppMode::Browse;
+                EventResult::Continue
+            }
+            KeyCode::Up => {
+                if let Some(ref mut state) = self.explorer_state {
+                    state.selected = state.selected.saturating_sub(1);
+                }
+                EventResult::Continue
+            }
+            KeyCode::Down => {
+                if let Some(ref mut state) = self.explorer_state {
+                    let count = state.entries.len();
+                    if count > 0 {
+                        state.selected = (state.selected + 1).min(count - 1);
+                    }
+                }
+                EventResult::Continue
+            }
+            _ => EventResult::Continue,
+        }
+    }
+
     fn start_task_with_deps(&self, task_name: &str, depth: usize) -> Vec<Action> {
         if depth > 5 { return vec![]; }
         if let Some(key) = self.selected_project_key()
@@ -731,6 +852,32 @@ impl App {
     }
 
     fn handle_browse_key(&mut self, key: KeyEvent) -> EventResult {
+        // ── Selection mode (visual mode) ────────────────────────
+        if self.selection_mode {
+            match key.code {
+                KeyCode::Char('v') | KeyCode::Esc => {
+                    self.selection_mode = false;
+                    self.selected_projects.clear();
+                    return EventResult::Continue;
+                }
+                KeyCode::Char(' ') => {
+                    if self.selected_index < self.filtered_indices.len() {
+                        let real_idx = self.filtered_indices[self.selected_index];
+                        if self.selected_projects.contains(&real_idx) {
+                            self.selected_projects.remove(&real_idx);
+                        } else {
+                            self.selected_projects.insert(real_idx);
+                        }
+                    }
+                    return EventResult::Continue;
+                }
+                _ => {
+                    self.selection_mode = false;
+                    self.selected_projects.clear();
+                }
+            }
+        }
+
         match key.code {
             KeyCode::Tab => {
                 self.mode = AppMode::Activity;
@@ -805,12 +952,6 @@ impl App {
                 }
                 EventResult::Continue
             }
-            KeyCode::Char('t') => {
-                if self.filtered_indices.is_empty() {
-                    return EventResult::Continue;
-                }
-                EventResult::Action(Action::RunTests)
-            }
             KeyCode::Char('L') => {
                 if self.filtered_indices.is_empty() {
                     return EventResult::Continue;
@@ -843,6 +984,14 @@ impl App {
                 self.git_log_lines = crate::actions::get_git_log_lines(path, 30);
                 self.git_log_scroll = 0;
                 self.mode = AppMode::GitLog;
+                EventResult::Continue
+            }
+            KeyCode::Char('`') => {
+                self.term_input.clear();
+                self.term_cwd = if let Some(key) = self.selected_project_key() {
+                    Some(key.into())
+                } else { None };
+                self.mode = AppMode::Terminal;
                 EventResult::Continue
             }
             KeyCode::Char('h') => {
@@ -905,6 +1054,15 @@ impl App {
                 }
                 self.selected_index = (self.selected_index + 1) % self.filtered_indices.len();
                 self.task_selected_index = 0;
+                EventResult::Continue
+            }
+            KeyCode::Char('e') => {
+                if self.filtered_indices.is_empty() { return EventResult::Continue; }
+                if let Some(key) = self.selected_project_key() {
+                    let path: std::path::PathBuf = key.into();
+                    self.explorer_state = Some(crate::ui::file_explorer::ExploreState::new(path));
+                    self.mode = AppMode::Explore;
+                }
                 EventResult::Continue
             }
             _ => EventResult::Continue,

@@ -61,7 +61,6 @@ pub fn render_help(app: &App, frame: &mut Frame) {
     lines.push(key_line(theme, "S", "Stop running task"));
     lines.push(key_line(theme, "r", "Restart running task"));
     lines.push(key_line(theme, "Ctrl+o", "Open shell in project dir"));
-    lines.push(key_line(theme, "t", "Run project tests"));
     lines.push(key_line(theme, "l", "Open log dashboard for project"));
     lines.push(key_line(theme, "g", "Open git log overlay"));
     lines.push(key_line(theme, "L", "Open lazygit (external)"));

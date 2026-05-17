@@ -2,6 +2,7 @@ pub mod actions;
 pub mod activity;
 pub mod app;
 pub mod config;
+pub mod session;
 pub mod docker;
 pub mod git;
 pub mod github;

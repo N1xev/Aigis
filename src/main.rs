@@ -14,7 +14,7 @@ use crossterm::{
 use ratatui::{backend::CrosstermBackend, Terminal};
 
 #[allow(unused_imports)]
-use aigis::{actions, activity, app, config, docker, git, github, project, task, tmux_mod, ui};
+use aigis::{actions, activity, app, config, docker, git, github, project, session, task, tmux_mod, ui};
 
 #[derive(Parser)]
 #[command(name = "Aigis", version, about = "Terminal Dev Project Hub")]
@@ -80,7 +80,22 @@ fn run(
             match event {
                 crossterm::event::Event::Key(key) => {
                     match app.handle_event(key) {
-                        app::EventResult::Quit => break Ok(()),
+                        app::EventResult::Quit => {
+                            // Save session before quit
+                            let session_state = session::SessionState {
+                                selected_index: app.selected_index,
+                                filtered_indices: app.filtered_indices.clone(),
+                                mode: format!("{:?}", app.mode),
+                                search_query: app.search_query.clone(),
+                                task_selected_index: app.task_selected_index,
+                                history_selected_index: app.history_selected_index,
+                                history_log_scroll: app.history_log_scroll,
+                                log_dashboard_tab: app.log_dashboard_tab,
+                                log_scroll: app.log_scroll,
+                            };
+                            session::save_session(&session_state);
+                            break Ok(());
+                        }
                         app::EventResult::Continue => {}
                         app::EventResult::Action(action) => {
                             if action.is_background() {
@@ -325,9 +340,6 @@ fn dispatch_action(
         }
         app::Action::OpenShell => {
             actions::open_shell(&path)
-        }
-        app::Action::RunTests => {
-            actions::run_tests(&path)
         }
         app::Action::OpenGitTool => {
             actions::open_git_tool(&path)

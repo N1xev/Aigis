@@ -15,7 +15,9 @@ mod git_log_pane;
 mod help_screen;
 mod history_pane;
 mod log_overlay;
+pub mod file_explorer;
 mod settings_pane;
+mod terminal_pane;
 
 /// Render the application UI into the given frame.
 pub fn render(app: &App, frame: &mut Frame) {
@@ -122,6 +124,16 @@ pub fn render(app: &App, frame: &mut Frame) {
     if matches!(app.mode, crate::app::AppMode::LogDashboard) {
         log_overlay::render_log_dashboard(app, frame);
     }
+
+    // ── Terminal overlay ──────────────────────────────────
+    if matches!(app.mode, crate::app::AppMode::Terminal) {
+        terminal_pane::render_terminal(app, frame);
+    }
+
+    // ── File explorer overlay ────────────────────────────
+    if matches!(app.mode, crate::app::AppMode::Explore) {
+        file_explorer::render_file_explorer(app, frame);
+    }
 }
 
 // ── Header ───────────────────────────────────────────────────
@@ -150,6 +162,12 @@ fn render_header(app: &App, area: Rect, frame: &mut Frame) {
         right_spans.push(Span::styled(
             format!("{} running ", running_count),
             Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
+        ));
+    }
+    if app.selection_mode {
+        right_spans.push(Span::styled(
+            format!(" VISUAL {}/{} ", app.selected_projects.len(), app.filtered_indices.len()),
+            Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
         ));
     }
 
@@ -207,7 +225,14 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
         .take(visible_rows)
         .map(|&i| {
             let p = &app.projects[i];
-            let name_span = Span::styled(format!("  {}", &p.name), Style::new().fg(app.config.theme.text_color()));
+            let is_selected = app.selected_projects.contains(&i);
+            let sel_marker = if is_selected { "▸" } else { " " };
+            let name_style = if is_selected {
+                Style::new().fg(app.config.theme.highlight_color()).add_modifier(Modifier::BOLD)
+            } else {
+                Style::new().fg(app.config.theme.text_color())
+            };
+            let name_span = Span::styled(format!(" {} {}", sel_marker, &p.name), name_style);
             let branch_span = match &p.git_status {
                 Some(gs) => {
                     let color = app.config.theme.branch_color(gs.untracked > 0, gs.dirty);
@@ -307,9 +332,9 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
     } else {
         // ── Group 1: Search & Open ──
         spans.extend(btn("/", "search"));
+        spans.extend(btn("v", "select"));
         spans.extend(btn("o", "open"));
         spans.extend(btn("Ctrl+o", "shell"));
-        spans.extend(btn("t", "tests"));
         spans.push(sep());
 
         // ── Group 2: Task management ──
