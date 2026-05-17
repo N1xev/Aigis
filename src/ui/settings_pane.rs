@@ -206,6 +206,96 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
 
     lines.push(Line::from(theme_spans));
 
+    // ── Border style (item 6) ───────────────────────────────────
+    let border_sel = app.settings_selection == 6;
+    let border_prefix = if border_sel { " ▸" } else { "  " };
+
+    let mut border_spans = vec![
+        Span::styled(
+            border_prefix,
+            if border_sel {
+                Style::new()
+                    .fg(theme.highlight_color())
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::new().fg(theme.muted_color())
+            },
+        ),
+        Span::raw("  Border style: "),
+    ];
+
+    let border_options = ["rounded", "single", "double", "dots", "dashes"];
+    for opt in &border_options {
+        let is_current = *opt == app.config.theme.border_style;
+        border_spans.push(Span::styled(
+            if is_current {
+                format!(" [\u{25cf}{}] ", opt)
+            } else {
+                format!(" [\u{25cb}{}] ", opt)
+            },
+            if is_current {
+                Style::new()
+                    .fg(theme.highlight_color())
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::new().fg(theme.muted_color())
+            },
+        ));
+    }
+
+    if border_sel {
+        border_spans.push(Span::styled(
+            "  <Left/Right to change>",
+            Style::new().fg(theme.muted_color()),
+        ));
+    }
+    lines.push(Line::from(border_spans));
+
+    // ── Corner style (item 7) ───────────────────────────────────
+    let corner_sel = app.settings_selection == 7;
+    let corner_prefix = if corner_sel { " ▸" } else { "  " };
+
+    let mut corner_spans = vec![
+        Span::styled(
+            corner_prefix,
+            if corner_sel {
+                Style::new()
+                    .fg(theme.highlight_color())
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::new().fg(theme.muted_color())
+            },
+        ),
+        Span::raw("  Corner style: "),
+    ];
+
+    let corner_options = ["rounded", "sharp", "plus"];
+    for opt in &corner_options {
+        let is_current = *opt == app.config.theme.corner_style;
+        corner_spans.push(Span::styled(
+            if is_current {
+                format!(" [\u{25cf}{}] ", opt)
+            } else {
+                format!(" [\u{25cb}{}] ", opt)
+            },
+            if is_current {
+                Style::new()
+                    .fg(theme.highlight_color())
+                    .add_modifier(Modifier::BOLD)
+            } else {
+                Style::new().fg(theme.muted_color())
+            },
+        ));
+    }
+
+    if corner_sel {
+        corner_spans.push(Span::styled(
+            "  <Left/Right to change>",
+            Style::new().fg(theme.muted_color()),
+        ));
+    }
+    lines.push(Line::from(corner_spans));
+
     // ── Footer ──────────────────────────────────────────────────
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(

@@ -63,8 +63,10 @@ pub fn render_help(app: &App, frame: &mut Frame) {
     lines.push(key_line(theme, "r", "Restart running task"));
     lines.push(key_line(theme, "Ctrl+o", "Open shell in project dir"));
     lines.push(key_line(theme, "t", "Run project tests"));
-    lines.push(key_line(theme, "l", "Git log overlay"));
+    lines.push(key_line(theme, "l", "Open log dashboard for project"));
+    lines.push(key_line(theme, "g", "Open git log overlay"));
     lines.push(key_line(theme, "L", "Open lazygit (external)"));
+    lines.push(key_line(theme, "h", "Open task history for project"));
     lines.push(key_line(theme, "F2", "Settings overlay"));
     lines.push(Line::from(""));
 
@@ -74,7 +76,7 @@ pub fn render_help(app: &App, frame: &mut Frame) {
             " ── Integrations ──",
             Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
         )));
-        lines.push(key_line(theme, "Ctrl+d", "Open task log dashboard"));
+        lines.push(key_line(theme, "Ctrl+d", "Open global dashboard"));
         lines.push(key_line(theme, "Ctrl+t", "Attach / create tmux session"));
         lines.push(key_line(theme, "Ctrl+k", "Kill tmux session"));
         lines.push(Line::from(""));

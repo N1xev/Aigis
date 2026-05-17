@@ -10,6 +10,7 @@ use crate::docker::ContainerInfo;
 use crate::github::GitHubInfo;
 use crate::tmux_mod::TmuxSession;
 use crate::project::{discover_projects, Project};
+use crate::task::log;
 use crate::task::{TaskDef, TaskInstance, TaskSource, TaskStatus};
 
 pub enum AppMode {
@@ -96,6 +97,7 @@ pub struct App {
     pub history_selected_index: usize,
     pub history_log_scroll: usize,
     pub log_dashboard_tab: usize,
+    pub history_dashboard_tab: usize,
 }
 
 impl App {
@@ -172,6 +174,20 @@ impl App {
             }
         }
 
+        // Restore log buffers from saved log files
+        for (task_key, instance) in &mut running_tasks {
+            if let Some((proj, task_name)) = task_key.split_once(':') {
+                let runs = log::list_runs(proj, task_name);
+                if let Some(latest_log) = runs.first() {
+                    let log_lines = log::read_log(latest_log);
+                    for (_time, stream, text) in log_lines {
+                        instance.log_buffer.push_back((std::time::SystemTime::now(),
+                            if stream == "stderr" { 1u8 } else { 0u8 }, text));
+                    }
+                }
+            }
+        }
+
         Self {
             mode: AppMode::Browse,
             config,
@@ -210,6 +226,7 @@ impl App {
             history_selected_index: 0,
             history_log_scroll: 0,
             log_dashboard_tab: 0,
+            history_dashboard_tab: 0,
         }
     }
 
@@ -268,6 +285,17 @@ impl App {
         } else {
             vec![]
         }
+    }
+
+    fn tasks_with_history(&self, project_key: &str) -> Vec<String> {
+        self.project_tasks.get(project_key)
+            .map(|tasks| {
+                tasks.iter()
+                    .filter(|t| !crate::task::history::load_history(project_key, &t.name).is_empty())
+                    .map(|t| t.name.clone())
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub fn handle_event(&mut self, key: KeyEvent) -> EventResult {
@@ -393,7 +421,7 @@ impl App {
     }
 
     fn handle_settings_key(&mut self, key: KeyEvent) -> EventResult {
-        const SETTINGS_COUNT: usize = 6;
+        const SETTINGS_COUNT: usize = 8;
         const SORT_OPTIONS: &[&str] = &["modified", "name", "branch"];
 
         match key.code {
@@ -445,6 +473,22 @@ impl App {
                         self.config.settings.theme_preset = next.to_string();
                         self.config.theme = crate::config::Theme::preset(next);
                     }
+                    6 => {
+                        // Border style: cycle forward
+                        const BORDER_OPTIONS: &[&str] = &["rounded", "single", "double", "dots", "dashes"];
+                        let current = self.config.theme.border_style.as_str();
+                        let pos = BORDER_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
+                        let next = BORDER_OPTIONS[(pos + 1) % BORDER_OPTIONS.len()];
+                        self.config.theme.border_style = next.to_string();
+                    }
+                    7 => {
+                        // Corner style: cycle forward
+                        const CORNER_OPTIONS: &[&str] = &["rounded", "sharp", "plus"];
+                        let current = self.config.theme.corner_style.as_str();
+                        let pos = CORNER_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
+                        let next = CORNER_OPTIONS[(pos + 1) % CORNER_OPTIONS.len()];
+                        self.config.theme.corner_style = next.to_string();
+                    }
                     _ => {}
                 }
                 EventResult::Continue
@@ -477,6 +521,24 @@ impl App {
                         self.config.settings.theme_preset = prev_name.to_string();
                         self.config.theme = crate::config::Theme::preset(prev_name);
                     }
+                    6 => {
+                        // Border style: cycle backward
+                        const BORDER_OPTIONS: &[&str] = &["rounded", "single", "double", "dots", "dashes"];
+                        let current = self.config.theme.border_style.as_str();
+                        let pos = BORDER_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
+                        let len = BORDER_OPTIONS.len();
+                        let prev = if pos == 0 { len - 1 } else { pos - 1 };
+                        self.config.theme.border_style = BORDER_OPTIONS[prev].to_string();
+                    }
+                    7 => {
+                        // Corner style: cycle backward
+                        const CORNER_OPTIONS: &[&str] = &["rounded", "sharp", "plus"];
+                        let current = self.config.theme.corner_style.as_str();
+                        let pos = CORNER_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
+                        let len = CORNER_OPTIONS.len();
+                        let prev = if pos == 0 { len - 1 } else { pos - 1 };
+                        self.config.theme.corner_style = CORNER_OPTIONS[prev].to_string();
+                    }
                     _ => {}
                 }
                 EventResult::Continue
@@ -498,6 +560,42 @@ impl App {
                 self.log_viewing_project = None;
                 self.history_selected_index = 0;
                 self.history_log_scroll = 0;
+                EventResult::Continue
+            }
+            KeyCode::Right | KeyCode::Tab => {
+                if let Some(proj) = &self.log_viewing_project.clone() {
+                    let tasks_with_history = self.tasks_with_history(proj);
+                    if !tasks_with_history.is_empty() {
+                        let current_idx = tasks_with_history.iter()
+                            .position(|t| Some(t) == self.log_viewing_task.as_ref())
+                            .unwrap_or(0);
+                        let next_idx = (current_idx + 1) % tasks_with_history.len();
+                        self.log_viewing_task = Some(tasks_with_history[next_idx].clone());
+                        self.history_dashboard_tab = next_idx;
+                        self.history_selected_index = 0;
+                        self.history_log_scroll = 0;
+                    }
+                }
+                EventResult::Continue
+            }
+            KeyCode::Left => {
+                if let Some(proj) = &self.log_viewing_project.clone() {
+                    let tasks_with_history = self.tasks_with_history(proj);
+                    if !tasks_with_history.is_empty() {
+                        let current_idx = tasks_with_history.iter()
+                            .position(|t| Some(t) == self.log_viewing_task.as_ref())
+                            .unwrap_or(0);
+                        let prev_idx = if current_idx == 0 {
+                            tasks_with_history.len() - 1
+                        } else {
+                            current_idx - 1
+                        };
+                        self.log_viewing_task = Some(tasks_with_history[prev_idx].clone());
+                        self.history_dashboard_tab = prev_idx;
+                        self.history_selected_index = 0;
+                        self.history_log_scroll = 0;
+                    }
+                }
                 EventResult::Continue
             }
             KeyCode::Up => {
@@ -646,16 +744,7 @@ impl App {
                 EventResult::Continue
             }
             KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                // Open multi-tab log dashboard for current project
-                if let Some(proj_key) = self.selected_project_key() {
-                    let has_running = self.running_tasks.iter().any(|(k, _)| k.starts_with(&format!("{}:", proj_key)));
-                    if has_running {
-                        self.log_viewing_project = Some(proj_key);
-                        self.log_dashboard_tab = 0;
-                        self.log_scroll = 0;
-                        self.mode = AppMode::LogDashboard;
-                    }
-                }
+                self.mode = AppMode::Dashboard;
                 EventResult::Continue
             }
             KeyCode::Char('t') if key.modifiers.contains(KeyModifiers::CONTROL) => {
@@ -730,28 +819,20 @@ impl App {
                 if self.filtered_indices.is_empty() {
                     return EventResult::Continue;
                 }
+                if let Some(proj_key) = self.selected_project_key() {
+                    self.log_viewing_project = Some(proj_key);
+                    self.log_dashboard_tab = 0;
+                    self.log_scroll = 0;
+                    self.mode = AppMode::LogDashboard;
+                }
+                EventResult::Continue
+            }
+            KeyCode::Char('g') => {
+                if self.filtered_indices.is_empty() {
+                    return EventResult::Continue;
+                }
                 let real_index = self.filtered_indices[self.selected_index];
                 let project = &self.projects[real_index];
-                let key = project.path.to_string_lossy().to_string();
-
-                // If a task is running for this project, open log overlay
-                if let Some(tasks) = self.project_tasks.get(&key)
-                    && self.task_selected_index < tasks.len()
-                {
-                    let task = &tasks[self.task_selected_index];
-                    let tk = format!("{}:{}", key, task.name);
-                    if self.running_tasks.contains_key(&tk) {
-                        self.log_viewing_task = Some(task.name.clone());
-                        // Store the project path (used as key in running_tasks map), not the display name
-                        self.log_viewing_project = Some(key.clone());
-                        self.log_scroll = 0;
-                        self.log_follow = true;
-                        self.mode = AppMode::LogView;
-                        return EventResult::Continue;
-                    }
-                }
-
-                // No running task: open git log instead
                 let path = &project.path;
                 self.git_branch = crate::actions::get_git_branch(path);
                 self.git_staged = crate::actions::get_staged_files(path);
@@ -766,12 +847,15 @@ impl App {
                 if self.filtered_indices.is_empty() {
                     return EventResult::Continue;
                 }
-                if let Some(key) = self.selected_project_key()
-                    && let Some(tasks) = self.project_tasks.get(&key)
-                    && self.task_selected_index < tasks.len()
-                {
-                    self.log_viewing_project = Some(key);
-                    self.log_viewing_task = Some(tasks[self.task_selected_index].name.clone());
+                if let Some(key) = self.selected_project_key() {
+                    self.log_viewing_project = Some(key.clone());
+                    let tasks_with_history = self.tasks_with_history(&key);
+                    if !tasks_with_history.is_empty() {
+                        self.log_viewing_task = Some(tasks_with_history[0].clone());
+                    } else {
+                        self.log_viewing_task = None;
+                    }
+                    self.history_dashboard_tab = 0;
                     self.history_selected_index = 0;
                     self.history_log_scroll = 0;
                     self.mode = AppMode::History;

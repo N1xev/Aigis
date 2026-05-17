@@ -305,11 +305,16 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
 
         // ── Group 4: Logs & History ──
         spans.extend(btn("l", "logs"));
+        spans.extend(btn("g", "git-log"));
+        spans.extend(btn("L", "lazygit"));
         spans.extend(btn("h", "history"));
+        spans.push(sep());
+
+        // ── Group 5: Dashboard ──
         spans.extend(btn("Ctrl+d", "dash"));
         spans.push(sep());
 
-        // ── Group 5: Navigation & Quit ──
+        // ── Group 6: Navigation & Quit ──
         spans.extend(btn("?", "help"));
         spans.extend(btn("Tab", "activity"));
         spans.extend(btn("q", "quit"));
