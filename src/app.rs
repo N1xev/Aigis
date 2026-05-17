@@ -631,7 +631,7 @@ impl App {
                 self.mode = AppMode::Search;
                 EventResult::Continue
             }
-            KeyCode::Char('l') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+            KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 // Open multi-tab log dashboard for current project
                 if let Some(proj_key) = self.selected_project_key() {
                     let has_running = self.running_tasks.iter().any(|(k, _)| k.starts_with(&format!("{}:", proj_key)));
@@ -644,18 +644,6 @@ impl App {
                 }
                 EventResult::Continue
             }
-            KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                if self.filtered_indices.is_empty() {
-                    return EventResult::Continue;
-                }
-                EventResult::Action(Action::DockerRestart)
-            }
-            KeyCode::Char('s') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                if self.filtered_indices.is_empty() {
-                    return EventResult::Continue;
-                }
-                EventResult::Action(Action::DockerStop)
-            }
             KeyCode::Char('t') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 if self.filtered_indices.is_empty() {
                     return EventResult::Continue;
@@ -667,6 +655,12 @@ impl App {
                     return EventResult::Continue;
                 }
                 EventResult::Action(Action::TmuxKill)
+            }
+            KeyCode::Char('o') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if self.filtered_indices.is_empty() {
+                    return EventResult::Continue;
+                }
+                EventResult::Action(Action::OpenShell)
             }
             KeyCode::Char('o') | KeyCode::Enter => {
                 if self.filtered_indices.is_empty() {
@@ -686,7 +680,7 @@ impl App {
                 };
                 EventResult::Actions(self.start_task_with_deps(&task_name, 0))
             }
-            KeyCode::Char('x') => {
+            KeyCode::Char('S') => {
                 if self.filtered_indices.is_empty() { return EventResult::Continue; }
                 if let Some(key) = self.selected_project_key()
                     && let Some(tasks) = self.project_tasks.get(&key)
@@ -705,12 +699,6 @@ impl App {
                     return EventResult::Action(Action::RestartTask(tasks[self.task_selected_index].name.clone()));
                 }
                 EventResult::Continue
-            }
-            KeyCode::Char('S') => {
-                if self.filtered_indices.is_empty() {
-                    return EventResult::Continue;
-                }
-                EventResult::Action(Action::OpenShell)
             }
             KeyCode::Char('t') => {
                 if self.filtered_indices.is_empty() {

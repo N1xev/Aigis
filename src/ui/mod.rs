@@ -291,13 +291,13 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
 
         // ── Group 2: Project actions ──
         spans.extend(btn("o", "open"));
-        spans.extend(btn("S", "shell"));
+        spans.extend(btn("Ctrl+o", "shell"));
         spans.extend(btn("t", "tests"));
         spans.push(sep());
 
         // ── Group 3: Task management ──
         spans.extend(btn("s", "start"));
-        spans.extend(btn("x", "stop"));
+        spans.extend(btn("S", "stop"));
         spans.extend(btn("r", "restart"));
         spans.push(sep());
 

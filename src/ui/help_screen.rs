@@ -58,9 +58,9 @@ pub fn render_help(app: &App, frame: &mut Frame) {
     )));
     lines.push(key_line(theme, "o/Enter", "Open project in editor"));
     lines.push(key_line(theme, "s", "Start selected task"));
-    lines.push(key_line(theme, "x", "Stop running task"));
+    lines.push(key_line(theme, "S", "Stop running task"));
     lines.push(key_line(theme, "r", "Restart running task"));
-    lines.push(key_line(theme, "S", "Open shell in project dir"));
+    lines.push(key_line(theme, "Ctrl+o", "Open shell in project dir"));
     lines.push(key_line(theme, "t", "Run project tests"));
     lines.push(key_line(theme, "l", "Git log overlay"));
     lines.push(key_line(theme, "L", "Open lazygit (external)"));
@@ -73,9 +73,7 @@ pub fn render_help(app: &App, frame: &mut Frame) {
             " ── Integrations ──",
             Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
         )));
-        lines.push(key_line(theme, "Ctrl+l", "View Docker container logs"));
-        lines.push(key_line(theme, "Ctrl+r", "Restart Docker container"));
-        lines.push(key_line(theme, "Ctrl+s", "Stop Docker container"));
+        lines.push(key_line(theme, "Ctrl+d", "Open task log dashboard"));
         lines.push(key_line(theme, "Ctrl+t", "Attach / create tmux session"));
         lines.push(key_line(theme, "Ctrl+k", "Kill tmux session"));
         lines.push(Line::from(""));
