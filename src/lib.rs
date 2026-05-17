@@ -9,3 +9,4 @@ pub mod project;
 pub mod task;
 pub mod tmux_mod;
 pub mod ui;
+pub mod vcs;

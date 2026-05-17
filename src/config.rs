@@ -21,6 +21,8 @@ pub struct Config {
     pub github: GitHubConfig,
     #[serde(default)]
     pub settings: AppSettings,
+    #[serde(default)]
+    pub integrations: IntegrationsConfig,
     #[serde(default = "default_global_tasks")]
     pub global_tasks: HashMap<String, GlobalTaskConfig>,
 }
@@ -104,6 +106,19 @@ pub struct GitHubConfig {
     pub pr_limit: usize,
 }
 
+/// Integration toggles for external tools.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IntegrationsConfig {
+    #[serde(default = "default_true")]
+    pub github: bool,
+    #[serde(default = "default_true")]
+    pub docker: bool,
+    #[serde(default = "default_true")]
+    pub tmux: bool,
+    #[serde(default = "default_true")]
+    pub vcs: bool,
+}
+
 // ── Default implementations ─────────────────────────────────────
 
 impl Default for Config {
@@ -116,6 +131,7 @@ impl Default for Config {
             theme: Theme::default(),
             github: GitHubConfig::default(),
             settings: AppSettings::default(),
+            integrations: IntegrationsConfig::default(),
             global_tasks: default_global_tasks(),
         }
     }
@@ -170,6 +186,17 @@ impl Default for GitHubConfig {
         Self {
             enabled: default_true(),
             pr_limit: default_pr_limit(),
+        }
+    }
+}
+
+impl Default for IntegrationsConfig {
+    fn default() -> Self {
+        Self {
+            github: default_true(),
+            docker: default_true(),
+            tmux: default_true(),
+            vcs: default_true(),
         }
     }
 }

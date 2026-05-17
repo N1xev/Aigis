@@ -1,17 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-/// Git status information for a repository.
-#[derive(Debug, Clone)]
-pub struct GitStatus {
-    pub branch: String,
-    pub dirty: bool,
-    pub ahead: usize,
-    pub behind: usize,
-    pub staged: usize,
-    pub unstaged: usize,
-    pub untracked: usize,
-}
+pub use crate::vcs::{VcsStatus as GitStatus, Vcs};
 
 /// Information about a single git commit.
 #[derive(Debug, Clone)]
