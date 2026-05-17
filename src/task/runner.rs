@@ -1,9 +1,11 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, SystemTime};
+
+use serde::{Deserialize, Serialize};
 
 use super::{TaskDef, TaskInstance, TaskStatus};
 
@@ -176,6 +178,92 @@ pub fn check_auto_restarts(
     }
 
     to_restart
+}
+
+// ── Task state persistence ──────────────────────────────────────
+
+/// A task that was running when the state file was written.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedTask {
+    pub pid: u32,
+    pub project_key: String,
+    pub task_name: String,
+    pub started_at: String,
+    pub command: String,
+}
+
+/// Path to the active tasks state file (~/.local/share/aigis/active-tasks.json).
+pub fn state_path() -> PathBuf {
+    dirs::data_local_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("aigis/active-tasks.json")
+}
+
+/// Save a map of task_key → SavedTask to the state file.
+pub fn save_active_tasks(tasks: &HashMap<String, SavedTask>) {
+    let path = state_path();
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(json) = serde_json::to_string_pretty(tasks) {
+        let _ = std::fs::write(&path, json);
+    }
+}
+
+/// Load saved tasks from the state file.
+pub fn load_active_tasks() -> HashMap<String, SavedTask> {
+    let path = state_path();
+    if !path.exists() {
+        return HashMap::new();
+    }
+    let content = match std::fs::read_to_string(&path) {
+        Ok(c) => c,
+        _ => return HashMap::new(),
+    };
+    serde_json::from_str(&content).unwrap_or_default()
+}
+
+/// Check if a process with the given PID is still running (Unix: kill -0).
+pub fn pid_is_alive(pid: u32) -> bool {
+    std::process::Command::new("kill")
+        .arg("-0")
+        .arg(pid.to_string())
+        .output()
+        .map(|o| o.status.success())
+        .unwrap_or(false)
+}
+
+/// Convert the running_tasks map into a SavedTask map and write to disk.
+///
+/// Extracts project_key and task_name from the task_key (`project_path:task_name`).
+/// Skips instances that have no PID (idle/stopped).
+pub fn sync_running_tasks_state(tasks: &HashMap<String, TaskInstance>) {
+    let mut saved = HashMap::new();
+    for (task_key, instance) in tasks {
+        let pid = match instance.pid {
+            Some(p) => p,
+            None => continue,
+        };
+        let (project_key, task_name) = match task_key.rsplit_once(':') {
+            Some((proj, tname)) => (proj.to_string(), tname.to_string()),
+            None => continue,
+        };
+        let started_at = match instance.started_at {
+            Some(t) => format!("{:?}", t),
+            None => String::new(),
+        };
+        saved.insert(
+            task_key.clone(),
+            SavedTask {
+                pid,
+                project_key,
+                task_name,
+                started_at,
+                command: instance.def.command.clone(),
+            },
+        );
+    }
+    save_active_tasks(&saved);
 }
 
 /// Send a desktop notification about a task event using system CLI.

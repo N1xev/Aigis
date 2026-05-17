@@ -25,6 +25,7 @@ pub fn render_log_overlay(app: &App, frame: &mut Frame, scroll: usize, follow: b
         height: oh,
     };
     frame.render_widget(Clear, overlay);
+    frame.render_widget(Paragraph::new("").style(Style::new().bg(Color::Indexed(235))), overlay);
 
     // Build header info: task name + status + uptime
     let header_line = if let Some(ref proj_name) = app.log_viewing_project {
@@ -153,6 +154,7 @@ pub fn render_log_dashboard(app: &App, frame: &mut Frame) {
         height: oh,
     };
     frame.render_widget(Clear, overlay);
+    frame.render_widget(Paragraph::new("").style(Style::new().bg(Color::Indexed(235))), overlay);
 
     // Collect running task keys for the current project
     let mut running_keys: Vec<String> = Vec::new();

@@ -10,7 +10,7 @@ use crate::docker::ContainerInfo;
 use crate::github::GitHubInfo;
 use crate::tmux_mod::TmuxSession;
 use crate::project::{discover_projects, Project};
-use crate::task::{TaskDef, TaskInstance};
+use crate::task::{TaskDef, TaskInstance, TaskSource, TaskStatus};
 
 pub enum AppMode {
     Browse,
@@ -158,6 +158,20 @@ impl App {
         let (task_log_tx, task_log_rx) = mpsc::channel();
         let (port_tx, port_rx) = mpsc::channel();
 
+        // Restore previously running tasks from state file
+        let saved_tasks = crate::task::runner::load_active_tasks();
+        let mut running_tasks: HashMap<String, TaskInstance> = HashMap::new();
+        for (task_key, saved) in &saved_tasks {
+            if crate::task::runner::pid_is_alive(saved.pid) {
+                let def = TaskDef::new(&saved.task_name, &saved.command, TaskSource::Global);
+                let mut instance = TaskInstance::idle(def);
+                instance.pid = Some(saved.pid);
+                instance.status = TaskStatus::Running;
+                instance.started_at = Some(SystemTime::now()); // approximate
+                running_tasks.insert(task_key.clone(), instance);
+            }
+        }
+
         Self {
             mode: AppMode::Browse,
             config,
@@ -184,7 +198,7 @@ impl App {
             docker_enabled: di,
             tmux_enabled: ti,
             project_tasks,
-            running_tasks: HashMap::new(),
+            running_tasks,
             task_log_rx: Some(task_log_rx),
             task_log_tx: Some(task_log_tx),
             port_rx: Some(port_rx),

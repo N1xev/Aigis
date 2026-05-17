@@ -19,6 +19,7 @@ pub fn render_history(app: &App, frame: &mut Frame) {
         height: oh,
     };
     frame.render_widget(Clear, overlay);
+    frame.render_widget(Paragraph::new("").style(Style::new().bg(Color::Indexed(235))), overlay);
 
     let [left_area, right_area] =
         Layout::horizontal([Constraint::Percentage(40), Constraint::Percentage(60)])

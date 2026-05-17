@@ -148,10 +148,11 @@ fn run(
                                                     let tx = app.task_log_tx.clone().unwrap();
                                                     let pt = app.port_tx.clone().unwrap();
                                                     if let Ok(instance) = task::runner::start_task(
-                                                        task, &proj_path, &task_key, tx, pt,
-                                                    ) {
-                                                        app.running_tasks.insert(task_key, instance);
-                                                    }
+                                                         task, &proj_path, &task_key, tx, pt,
+                                                     ) {
+                                                         app.running_tasks.insert(task_key, instance);
+                                                         task::runner::sync_running_tasks_state(&app.running_tasks);
+                                                     }
                                                     reinit_terminal(terminal).ok()?;
                                                     return Some(());
                                                 }
@@ -169,13 +170,14 @@ fn run(
                                             for task in tasks {
                                                 let task_key = format!("{}:{}", k, task.name);
                                                 if app.running_tasks.contains_key(&task_key) {
-                                                    restore_terminal().ok()?;
-                                                    if let Some(mut inst) = app.running_tasks.remove(&task_key) {
-                                                        let _ = task::runner::stop_task(&mut inst);
-                                                    }
-                                                    reinit_terminal(terminal).ok()?;
-                                                    return Some(());
-                                                }
+                                                     restore_terminal().ok()?;
+                                                     if let Some(mut inst) = app.running_tasks.remove(&task_key) {
+                                                         let _ = task::runner::stop_task(&mut inst);
+                                                     }
+                                                     task::runner::sync_running_tasks_state(&app.running_tasks);
+                                                     reinit_terminal(terminal).ok()?;
+                                                     return Some(());
+                                                 }
                                             }
                                             None
                                         })
@@ -200,10 +202,11 @@ fn run(
                                                         let tx = app.task_log_tx.clone().unwrap();
                                                         let pt = app.port_tx.clone().unwrap();
                                                     if task::runner::restart_task(&mut instance, def, &proj_path, &task_key, tx, pt).is_ok() {
-                                                            app.running_tasks.insert(task_key, instance);
-                                                        }
-                                                    }
-                                                    reinit_terminal(terminal).ok()?;
+                                                             app.running_tasks.insert(task_key, instance);
+                                                         }
+                                                         task::runner::sync_running_tasks_state(&app.running_tasks);
+                                                     }
+                                                     reinit_terminal(terminal).ok()?;
                                                     return Some(());
                                                 }
                                             }
@@ -375,6 +378,7 @@ fn dispatch_action(
                 match task::runner::start_task(task, proj_path, &task_key, tx, pt) {
                     Ok(instance) => {
                         app.running_tasks.insert(task_key, instance);
+                        task::runner::sync_running_tasks_state(&app.running_tasks);
                     }
                     Err(e) => {
                         eprintln!("Failed to start task: {e}");
@@ -418,6 +422,7 @@ fn dispatch_action(
                     };
                     let _ = task::history::save_run(&run);
                 }
+                task::runner::sync_running_tasks_state(&app.running_tasks);
             }
         }
         app::Action::RestartTask(task_name) => {

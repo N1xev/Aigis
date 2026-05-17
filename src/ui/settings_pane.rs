@@ -21,6 +21,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     };
 
     frame.render_widget(Clear, overlay);
+    frame.render_widget(Paragraph::new("").style(Style::new().bg(Color::Indexed(235))), overlay);
 
     let mut lines: Vec<Line> = Vec::new();
     let theme = &app.config.theme;
