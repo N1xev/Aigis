@@ -32,12 +32,14 @@ pub fn render(app: &App, frame: &mut Frame) {
             Constraint::Length(1), // header
             Constraint::Length(1), // search bar
             Constraint::Fill(1),   // main content
+            Constraint::Length(1), // separator
             Constraint::Length(1), // status bar
         ]
     } else {
         vec![
             Constraint::Length(1), // header
             Constraint::Fill(1),   // main content
+            Constraint::Length(1), // separator
             Constraint::Length(1), // status bar
         ]
     };
@@ -45,7 +47,8 @@ pub fn render(app: &App, frame: &mut Frame) {
     let chunks = Layout::vertical(constraints).split(frame.area());
     let header_area = chunks[0];
     let main_area = if has_search { chunks[2] } else { chunks[1] };
-    let status_area = chunks[if has_search { 3 } else { 2 }];
+    let separator_area = if has_search { chunks[3] } else { chunks[2] };
+    let status_area = if has_search { chunks[4] } else { chunks[3] };
 
     // ── Header bar ──────────────────────────────────────────────
     render_header(app, header_area, frame);
@@ -80,6 +83,9 @@ pub fn render(app: &App, frame: &mut Frame) {
             }
         }
     }
+
+    // ── Separator ──────────────────────────────────────────────
+    render_separator(app, separator_area, frame);
 
     // ── Status bar ──────────────────────────────────────────────
     render_status(app, has_search, status_area, frame);
@@ -127,31 +133,59 @@ pub fn render(app: &App, frame: &mut Frame) {
 // ── Header ───────────────────────────────────────────────────
 
 fn render_header(app: &App, area: Rect, frame: &mut Frame) {
-    let [header_left, header_right] = Layout::horizontal([
-        Constraint::Fill(1),
-        Constraint::Fill(1),
-    ])
-    .areas(area);
+    let theme = &app.config.theme;
+    let bg = Style::new().bg(Color::Indexed(236));
+    let width = area.width as usize;
+    let running_count = app.running_tasks.len();
 
-    let title = Paragraph::new("Aigis")
-        .style(Style::new().fg(app.config.theme.header_color()).add_modifier(Modifier::BOLD));
-    frame.render_widget(title, header_left);
+    let mut spans: Vec<Span> = Vec::new();
 
-    let has_filter = app.filtered_indices.len() < app.projects.len();
-    let count_label = if has_filter {
-        Paragraph::new(format!(
-            "{}/{} projects",
-            app.filtered_indices.len(),
-            app.projects.len()
-        ))
-        .style(Style::new().fg(app.config.theme.muted_color()))
-        .alignment(Alignment::Right)
-    } else {
-        Paragraph::new(format!("{} projects", app.projects.len()))
-            .style(Style::new().fg(app.config.theme.muted_color()))
-            .alignment(Alignment::Right)
-    };
-    frame.render_widget(count_label, header_right);
+    // Left border + title
+    spans.push(Span::styled("┌─", Style::new().fg(theme.muted_color())));
+    spans.push(Span::styled(
+        " Aigis ",
+        Style::new()
+            .fg(theme.accent_color())
+            .add_modifier(Modifier::BOLD),
+    ));
+
+    // Right content: running count (if any) + project count + border end
+    let mut right_spans: Vec<Span> = Vec::new();
+    if running_count > 0 {
+        right_spans.push(Span::styled(
+            format!(" {} running ", running_count),
+            Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
+        ));
+    }
+    right_spans.push(Span::styled(
+        format!(" {} projects ", app.projects.len()),
+        Style::new().fg(theme.muted_color()),
+    ));
+    right_spans.push(Span::styled("─┐", Style::new().fg(theme.muted_color())));
+
+    // Fill remaining space between left and right with ─
+    let left_w: usize = spans.iter().map(|s| s.content.chars().count()).sum();
+    let right_w: usize = right_spans.iter().map(|s| s.content.chars().count()).sum();
+    let filler_len = width.saturating_sub(left_w + right_w);
+    let filler = Span::styled("─".repeat(filler_len), Style::new().fg(theme.muted_color()));
+
+    spans.push(filler);
+    spans.extend(right_spans);
+
+    let line = Line::from(spans);
+    let para = Paragraph::new(line).style(bg);
+    frame.render_widget(para, area);
+}
+
+// ── Separator ────────────────────────────────────────────────
+
+fn render_separator(app: &App, area: Rect, frame: &mut Frame) {
+    let theme = &app.config.theme;
+    let width = area.width as usize;
+    let line_str = "─".repeat(width);
+    let line = Line::from(Span::styled(line_str, Style::new().fg(theme.muted_color())));
+    let para = Paragraph::new(line).style(Style::new().bg(Color::Indexed(236)));
+    frame.render_widget(para, area);
 }
 
 // ── Empty state ──────────────────────────────────────────────
@@ -254,21 +288,30 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
     let theme = &app.config.theme;
     let is_activity = matches!(app.mode, crate::app::AppMode::Activity);
     let is_dashboard = matches!(app.mode, crate::app::AppMode::Dashboard);
+    let bg = Style::new().bg(Color::Indexed(236));
 
     let key = |k: &str| -> Span<'static> {
-        Span::styled(format!("[{}]", k), Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD))
+        Span::styled(
+            format!("[{}]", k),
+            Style::new()
+                .fg(theme.accent_color())
+                .add_modifier(Modifier::BOLD),
+        )
     };
     let label = |l: &str| -> Span<'static> {
-        Span::styled(format!("{} ", l), Style::new().fg(theme.muted_color()))
+        Span::styled(format!(" {} ", l), Style::new().fg(theme.muted_color()))
     };
     let sep = || -> Span<'static> {
         Span::styled(" │ ", Style::new().fg(theme.muted_color()))
     };
     let btn = |k: &str, l: &str| -> Vec<Span<'static>> {
-        vec![Span::raw(" "), key(k), label(l)]
+        vec![key(k), label(l)]
     };
 
     let mut spans: Vec<Span> = Vec::new();
+
+    // Left border
+    spans.push(Span::styled("┌─ ", Style::new().fg(theme.muted_color())));
 
     if is_dashboard {
         spans.extend(btn("Tab", "back"));
@@ -276,51 +319,51 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
         spans.extend(btn("s", "stop"));
         spans.extend(btn("r", "restart"));
         spans.push(sep());
-        spans.extend(vec![Span::raw(" "), key("q"), label("quit")]);
+        spans.extend(btn("q", "quit"));
     } else if is_activity {
         spans.extend(btn("Tab", "dashboard"));
         spans.push(sep());
-        spans.extend(vec![Span::raw(" "), key("q"), label("quit")]);
+        spans.extend(btn("q", "quit"));
     } else if has_search {
         spans.extend(btn("/", "type to filter"));
         spans.push(sep());
         spans.extend(btn("Esc", "cancel"));
         spans.extend(btn("Enter", "confirm"));
     } else {
-        // ── Group 1: Search ──
+        // ── Group 1: Search & Open ──
         spans.extend(btn("/", "search"));
-        spans.push(sep());
-
-        // ── Group 2: Project actions ──
         spans.extend(btn("o", "open"));
         spans.extend(btn("Ctrl+o", "shell"));
         spans.extend(btn("t", "tests"));
         spans.push(sep());
 
-        // ── Group 3: Task management ──
+        // ── Group 2: Task management ──
         spans.extend(btn("s", "start"));
         spans.extend(btn("S", "stop"));
         spans.extend(btn("r", "restart"));
         spans.push(sep());
 
-        // ── Group 4: Logs & History ──
+        // ── Group 3: Logs & Git ──
         spans.extend(btn("l", "logs"));
         spans.extend(btn("g", "git-log"));
         spans.extend(btn("L", "lazygit"));
         spans.extend(btn("h", "history"));
         spans.push(sep());
 
-        // ── Group 5: Dashboard ──
+        // ── Group 4: Navigation ──
+        spans.extend(btn("Tab", "activity"));
         spans.extend(btn("Ctrl+d", "dash"));
         spans.push(sep());
 
-        // ── Group 6: Navigation & Quit ──
+        // ── Group 5: Help & Quit ──
         spans.extend(btn("?", "help"));
-        spans.extend(btn("Tab", "activity"));
         spans.extend(btn("q", "quit"));
     }
 
+    // Right border
+    spans.push(Span::styled(" ─┐", Style::new().fg(theme.muted_color())));
+
     let line = Line::from(spans);
-    let para = Paragraph::new(line).style(Style::new().bg(Color::DarkGray));
+    let para = Paragraph::new(line).style(bg);
     frame.render_widget(para, area);
 }

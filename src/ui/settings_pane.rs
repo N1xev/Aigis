@@ -26,6 +26,20 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     let mut lines: Vec<Line> = Vec::new();
     let theme = &app.config.theme;
 
+    // ── Title bar ───────────────────────────────────────────────
+    lines.push(Line::from(Span::styled(
+        " Settings ",
+        Style::new()
+            .bg(theme.accent_color())
+            .fg(Color::White)
+            .add_modifier(Modifier::BOLD),
+    )));
+    lines.push(Line::from(Span::styled(
+        "  ─────────────────────────────────────────",
+        Style::new().fg(theme.muted_color()),
+    )));
+    lines.push(Line::from(""));
+
     // ── Integrations section ──
     lines.push(Line::from(Span::styled(
         " ── Integrations ──",
@@ -187,7 +201,6 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
             },
         ),
         Span::raw("  Theme: "),
-        // Colored preview block next to theme name
         Span::styled(" ■■ ", Style::new().fg(theme.accent_color())),
         Span::styled(
             &app.config.settings.theme_preset,
@@ -205,6 +218,15 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     }
 
     lines.push(Line::from(theme_spans));
+
+    lines.push(Line::from(""));
+
+    // ── Appearance section ──
+    lines.push(Line::from(Span::styled(
+        " ── Appearance ──",
+        Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
+    )));
+    lines.push(Line::from(""));
 
     // ── Border style (item 6) ───────────────────────────────────
     let border_sel = app.settings_selection == 6;
@@ -299,7 +321,11 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     // ── Footer ──────────────────────────────────────────────────
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled(
-        " Esc/q to save and close",
+        "  ─────────────────────────────────────────",
+        Style::new().fg(theme.muted_color()),
+    )));
+    lines.push(Line::from(Span::styled(
+        " Esc: save & close  Enter: toggle",
         Style::new().fg(theme.muted_color()),
     )));
 

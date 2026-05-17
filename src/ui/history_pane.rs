@@ -18,6 +18,8 @@ pub fn render_history(app: &App, frame: &mut Frame) {
         width: ow,
         height: oh,
     };
+    let theme = &app.config.theme;
+
     frame.render_widget(Clear, overlay);
     frame.render_widget(Paragraph::new("").style(Style::new().bg(Color::Indexed(235))), overlay);
 
@@ -38,17 +40,23 @@ pub fn render_history(app: &App, frame: &mut Frame) {
         } else {
             " No project selected"
         };
-        let lines = vec![Line::from(Span::styled(
-            msg,
-            Style::new().fg(app.config.theme.muted_color()),
-        ))];
+        let lines = vec![
+            Line::from(Span::styled(
+                " History ",
+                Style::new()
+                    .bg(theme.accent_color())
+                    .fg(Color::White)
+                    .add_modifier(Modifier::BOLD),
+            )),
+            Line::from(""),
+            Line::from(Span::styled(msg, Style::new().fg(theme.muted_color()))),
+        ];
         let para = Paragraph::new(lines)
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .border_set(app.config.theme.border_set())
-                    .title(" History ")
-                    .style(Style::new().fg(app.config.theme.text_color())),
+                    .border_set(theme.border_set())
+                    .style(Style::new().fg(theme.text_color())),
             );
         frame.render_widget(para, overlay);
         return;
@@ -57,12 +65,26 @@ pub fn render_history(app: &App, frame: &mut Frame) {
     let active_tab = app.history_dashboard_tab.min(tasks_with_history.len() - 1);
     let viewing_task_name = &tasks_with_history[active_tab];
 
-    // Layout: tab bar + 2-pane content
-    let [tab_area, content_area] = Layout::vertical([
+    // Layout: title + tab bar + 2-pane content + footer
+    let [title_area, tab_area, content_area, footer_area] = Layout::vertical([
+        Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Fill(1),
+        Constraint::Length(1),
     ])
     .areas(overlay);
+
+    // Title bar
+    frame.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            " History ",
+            Style::new()
+                .bg(theme.accent_color())
+                .fg(Color::White)
+                .add_modifier(Modifier::BOLD),
+        ))),
+        title_area,
+    );
 
     // Tab bar
     let mut tab_spans: Vec<Span> = Vec::new();
@@ -71,30 +93,37 @@ pub fn render_history(app: &App, frame: &mut Frame) {
         if i > 0 {
             tab_spans.push(Span::styled(
                 " │ ",
-                Style::new().fg(app.config.theme.muted_color()),
+                Style::new().fg(theme.muted_color()),
             ));
         }
         if i == active_tab {
             tab_spans.push(Span::styled(
                 format!(" {} ", name),
                 Style::new()
-                    .fg(app.config.theme.bg_color())
-                    .bg(app.config.theme.accent_color())
+                    .fg(Color::White)
+                    .bg(theme.accent_color())
                     .add_modifier(Modifier::BOLD),
             ));
         } else {
             tab_spans.push(Span::styled(
                 format!(" {} ", name),
-                Style::new().fg(app.config.theme.text_color()),
+                Style::new()
+                    .fg(theme.text_color()),
             ));
         }
     }
     frame.render_widget(Paragraph::new(Line::from(tab_spans)), tab_area);
 
     // 2-pane history
+    let content_inner = Rect {
+        x: content_area.x + 1,
+        y: content_area.y,
+        width: content_area.width.saturating_sub(2),
+        height: content_area.height,
+    };
     let [left_area, right_area] =
         Layout::horizontal([Constraint::Percentage(40), Constraint::Percentage(60)])
-            .areas(content_area);
+            .areas(content_inner);
 
     let runs = crate::task::history::load_history(
         app.log_viewing_project.as_deref().unwrap_or(""),
@@ -106,14 +135,14 @@ pub fn render_history(app: &App, frame: &mut Frame) {
     left_lines.push(Line::from(vec![Span::styled(
         format!(" {:>3} {:<12} {:<5} {:<4}  Status", "#", "Started", "Dur", "Exit"),
         Style::new()
-            .fg(app.config.theme.accent_color())
+            .fg(theme.accent_color())
             .add_modifier(Modifier::BOLD),
     )]));
 
     if runs.is_empty() {
         left_lines.push(Line::from(Span::styled(
             " No history yet",
-            Style::new().fg(app.config.theme.muted_color()),
+            Style::new().fg(theme.muted_color()),
         )));
     } else {
         for (i, run) in runs.iter().enumerate().rev() {
@@ -133,13 +162,13 @@ pub fn render_history(app: &App, frame: &mut Frame) {
                 _ => ("?", Color::DarkGray),
             };
 
-            let prefix = if is_selected { ">" } else { " " };
+            let prefix = if is_selected { " ▸" } else { "  " };
             let line_style = if is_selected {
                 Style::new()
-                    .fg(app.config.theme.highlight_color())
+                    .fg(theme.highlight_color())
                     .add_modifier(Modifier::BOLD)
             } else {
-                Style::new().fg(app.config.theme.text_color())
+                Style::new().fg(theme.text_color())
             };
 
             left_lines.push(Line::from(vec![
@@ -147,15 +176,15 @@ pub fn render_history(app: &App, frame: &mut Frame) {
                 Span::styled(format!("{:<3}", run_num), line_style),
                 Span::styled(
                     format!(" {:<12}", started),
-                    Style::new().fg(app.config.theme.muted_color()),
+                    Style::new().fg(theme.muted_color()),
                 ),
                 Span::styled(
                     format!(" {:<5}", dur),
-                    Style::new().fg(app.config.theme.muted_color()),
+                    Style::new().fg(theme.muted_color()),
                 ),
                 Span::styled(
                     format!(" {:<4}", exit),
-                    Style::new().fg(app.config.theme.muted_color()),
+                    Style::new().fg(theme.muted_color()),
                 ),
                 Span::styled(
                     format!(" {}", icon),
@@ -169,7 +198,7 @@ pub fn render_history(app: &App, frame: &mut Frame) {
         .block(
             Block::default()
                 .borders(Borders::ALL)
-                .border_set(app.config.theme.border_set())
+                .border_set(theme.border_set())
                 .title(" Runs "),
         )
         .wrap(Wrap { trim: false });
@@ -190,18 +219,15 @@ pub fn render_history(app: &App, frame: &mut Frame) {
         if log_lines.is_empty() {
             right_lines.push(Line::from(Span::styled(
                 " (empty log)",
-                Style::new().fg(app.config.theme.muted_color()),
+                Style::new().fg(theme.muted_color()),
             )));
         } else {
-            let visible_count =
-                inner_h.min(log_lines.len().saturating_sub(app.history_log_scroll));
-
             for (time, stream, text) in
                 log_lines.iter().skip(app.history_log_scroll).take(inner_h)
             {
                 let color = match stream.as_str() {
                     "stderr" => Color::Red,
-                    _ => app.config.theme.text_color(),
+                    _ => theme.text_color(),
                 };
                 right_lines.push(Line::from(vec![
                     Span::styled(format!("[{}]", time), Style::new().fg(Color::DarkGray)),
@@ -212,17 +238,7 @@ pub fn render_history(app: &App, frame: &mut Frame) {
             if right_lines.is_empty() {
                 right_lines.push(Line::from(Span::styled(
                     " (empty log)",
-                    Style::new().fg(app.config.theme.muted_color()),
-                )));
-            } else {
-                right_lines.push(Line::from(Span::styled(
-                    format!(
-                        " Lines {}-{} of {}  |  ^U/^D scroll  ←/→/Tab switch task  Esc close ",
-                        app.history_log_scroll + 1,
-                        app.history_log_scroll + visible_count,
-                        log_lines.len(),
-                    ),
-                    Style::new().fg(app.config.theme.muted_color()),
+                    Style::new().fg(theme.muted_color()),
                 )));
             }
         }
@@ -231,7 +247,7 @@ pub fn render_history(app: &App, frame: &mut Frame) {
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .border_set(app.config.theme.border_set())
+                    .border_set(theme.border_set())
                     .title(" Log "),
             )
             .wrap(Wrap { trim: false });
@@ -241,10 +257,19 @@ pub fn render_history(app: &App, frame: &mut Frame) {
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .border_set(app.config.theme.border_set())
+                    .border_set(theme.border_set())
                     .title(" Log "),
             )
             .wrap(Wrap { trim: false });
         frame.render_widget(right_para, right_area);
     }
+
+    // Footer
+    frame.render_widget(
+        Paragraph::new(Line::from(Span::styled(
+            " Esc/q close  ←→ tabs  ↑↓ scroll  ^U/^D page",
+            Style::new().fg(theme.muted_color()),
+        ))),
+        footer_area,
+    );
 }

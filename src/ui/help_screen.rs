@@ -32,12 +32,17 @@ pub fn render_help(app: &App, frame: &mut Frame) {
 
     let mut lines: Vec<Line> = Vec::new();
 
-    // ── Title ─────────────────────────────────────────────────
+    // ── Title bar ──────────────────────────────────────────────
     lines.push(Line::from(Span::styled(
-        " Aigis Help",
+        " Aigis Help ",
         Style::new()
-            .fg(theme.header_color())
+            .bg(theme.accent_color())
+            .fg(Color::White)
             .add_modifier(Modifier::BOLD),
+    )));
+    lines.push(Line::from(Span::styled(
+        "  ─────────────────────────────────────────",
+        Style::new().fg(theme.muted_color()),
     )));
     lines.push(Line::from(""));
 
@@ -46,6 +51,7 @@ pub fn render_help(app: &App, frame: &mut Frame) {
         " ── Navigation ──",
         Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
+    lines.push(Line::from(""));
     lines.push(key_line(theme, "\u{2191} / \u{2193}", "Navigate between projects"));
     lines.push(key_line(theme, "/", "Open search / filter"));
     lines.push(key_line(theme, "Tab", "Toggle activity feed"));
@@ -57,6 +63,7 @@ pub fn render_help(app: &App, frame: &mut Frame) {
         " ── Actions ──",
         Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
+    lines.push(Line::from(""));
     lines.push(key_line(theme, "o/Enter", "Open project in editor"));
     lines.push(key_line(theme, "s", "Start selected task"));
     lines.push(key_line(theme, "S", "Stop running task"));
@@ -76,6 +83,7 @@ pub fn render_help(app: &App, frame: &mut Frame) {
             " ── Integrations ──",
             Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
         )));
+        lines.push(Line::from(""));
         lines.push(key_line(theme, "Ctrl+d", "Open global dashboard"));
         lines.push(key_line(theme, "Ctrl+t", "Attach / create tmux session"));
         lines.push(key_line(theme, "Ctrl+k", "Kill tmux session"));
@@ -87,12 +95,17 @@ pub fn render_help(app: &App, frame: &mut Frame) {
         " ── General ──",
         Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
+    lines.push(Line::from(""));
     lines.push(key_line(theme, "q", "Quit Aigis"));
     lines.push(key_line(theme, "?", "Toggle this help screen"));
     lines.push(key_line(theme, "Ctrl+c", "Force quit"));
     lines.push(Line::from(""));
 
     // ── Footer ────────────────────────────────────────────────
+    lines.push(Line::from(Span::styled(
+        "  ─────────────────────────────────────────",
+        Style::new().fg(theme.muted_color()),
+    )));
     lines.push(Line::from(vec![
         Span::styled(
             format!(" Aigis v{version}"),
