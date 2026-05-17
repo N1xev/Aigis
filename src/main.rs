@@ -13,7 +13,8 @@ use crossterm::{
 };
 use ratatui::{backend::CrosstermBackend, Terminal};
 
-use aigis::{actions, app, config, docker, task, tmux_mod, ui};
+#[allow(unused_imports)]
+use aigis::{actions, activity, app, config, docker, git, github, project, task, tmux_mod, ui};
 
 #[derive(Parser)]
 #[command(name = "Aigis", version, about = "Terminal Dev Project Hub")]
@@ -82,16 +83,25 @@ fn run(
                         app::EventResult::Quit => break Ok(()),
                         app::EventResult::Continue => {}
                         app::EventResult::Action(action) => {
-                            restore_terminal()?;
-                            dispatch_action(&action, app);
-                            reinit_terminal(terminal)?;
+                            if action.is_background() {
+                                dispatch_action(&action, app);
+                            } else {
+                                restore_terminal()?;
+                                dispatch_action(&action, app);
+                                reinit_terminal(terminal)?;
+                            }
                         }
                         app::EventResult::Actions(actions) => {
-                            restore_terminal()?;
+                            let needs_terminal = actions.iter().any(|a| !a.is_background());
+                            if needs_terminal {
+                                restore_terminal()?;
+                            }
                             for action in &actions {
                                 dispatch_action(action, app);
                             }
-                            reinit_terminal(terminal)?;
+                            if needs_terminal {
+                                reinit_terminal(terminal)?;
+                            }
                         }
                     }
                 }

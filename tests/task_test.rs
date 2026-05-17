@@ -1,6 +1,5 @@
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
 
     fn create_temp_dir(name: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(name);

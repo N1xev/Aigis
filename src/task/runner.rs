@@ -83,13 +83,13 @@ pub fn start_task(
     // Exit code capture thread
     let task_name = def.name.clone();
     std::thread::spawn(move || {
-        if let Ok(status) = child.wait() {
-            if let Some(code) = status.code() {
-                if code != 0 {
-                    notify_task_event(&task_name, &format!("Failed (exit code: {})", code));
-                } else {
-                    notify_task_event(&task_name, "Completed successfully");
-                }
+        if let Ok(status) = child.wait()
+            && let Some(code) = status.code()
+        {
+            if code != 0 {
+                notify_task_event(&task_name, &format!("Failed (exit code: {})", code));
+            } else {
+                notify_task_event(&task_name, "Completed successfully");
             }
         }
     });

@@ -101,10 +101,10 @@ fn render_project_info(app: &App, project: &crate::project::Project, git_status:
     }
 
     // Recent commits
-    let commits = crate::git::get_commit_history(&project.path, 3);
+    let commits = crate::git::get_commit_history(&project.path, 6);
     if !commits.is_empty() {
         lines.push(Line::from(Span::styled("Recent:", Style::new().fg(app.config.theme.muted_color()))));
-        for c in commits.iter().take(5) {
+        for c in commits.iter().take(6) {
             lines.push(Line::from(vec![
                 Span::styled(format!(" {}", c.hash), Style::new().fg(app.config.theme.muted_color())),
                 Span::styled(format!(" {}", c.message), Style::new().fg(app.config.theme.text_color())),

@@ -48,6 +48,15 @@ pub enum Action {
     RestartTask(String),
 }
 
+impl Action {
+    /// Returns true if this action can run WITHOUT suspending the TUI.
+    pub fn is_background(&self) -> bool {
+        matches!(self, Action::StartTask(_) | Action::StopTask(_) | Action::RestartTask(_)
+            | Action::DockerLogs | Action::DockerRestart | Action::DockerStop
+            | Action::TmuxAttach | Action::TmuxKill)
+    }
+}
+
 pub struct App {
     pub mode: AppMode,
     pub config: Config,
