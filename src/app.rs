@@ -24,6 +24,7 @@ pub enum AppMode {
     LogView,
     History,
     Dashboard,
+    LogDashboard,
 }
 
 pub enum EventResult {
@@ -93,6 +94,7 @@ pub struct App {
     pub log_scroll: usize,
     pub log_follow: bool,
     pub history_scroll: usize,
+    pub log_dashboard_tab: usize,
 }
 
 impl App {
@@ -191,6 +193,7 @@ impl App {
             log_scroll: 0,
             log_follow: true,
             history_scroll: 0,
+            log_dashboard_tab: 0,
         }
     }
 
@@ -270,6 +273,7 @@ impl App {
             AppMode::LogView => self.handle_log_view_key(key),
             AppMode::History => self.handle_history_key(key),
             AppMode::Dashboard => self.handle_dashboard_key(key),
+            AppMode::LogDashboard => self.handle_log_dashboard_key(key),
             _ => self.handle_browse_key(key),
         }
     }
@@ -534,6 +538,47 @@ impl App {
         }
     }
 
+    fn handle_log_dashboard_key(&mut self, key: KeyEvent) -> EventResult {
+        match key.code {
+            KeyCode::Esc | KeyCode::Char('q') => {
+                self.mode = AppMode::Browse;
+                EventResult::Continue
+            }
+            KeyCode::Right | KeyCode::Tab => {
+                if let Some(proj) = &self.log_viewing_project {
+                    let running: Vec<&String> = self.running_tasks.keys()
+                        .filter(|k| k.starts_with(&format!("{}:", proj)))
+                        .collect();
+                    if !running.is_empty() {
+                        self.log_dashboard_tab = (self.log_dashboard_tab + 1) % running.len();
+                        self.log_scroll = 0;
+                    }
+                }
+                EventResult::Continue
+            }
+            KeyCode::Left => {
+                if let Some(proj) = &self.log_viewing_project {
+                    let running: Vec<&String> = self.running_tasks.keys()
+                        .filter(|k| k.starts_with(&format!("{}:", proj)))
+                        .collect();
+                    if !running.is_empty() {
+                        self.log_dashboard_tab = if self.log_dashboard_tab == 0 {
+                            running.len() - 1
+                        } else {
+                            self.log_dashboard_tab - 1
+                        };
+                        self.log_scroll = 0;
+                    }
+                }
+                EventResult::Continue
+            }
+            KeyCode::Up => { self.log_scroll = self.log_scroll.saturating_sub(1); EventResult::Continue }
+            KeyCode::Down => { self.log_scroll += 1; EventResult::Continue }
+            KeyCode::Char('f') => { EventResult::Continue }
+            _ => EventResult::Continue,
+        }
+    }
+
     fn start_task_with_deps(&self, task_name: &str, depth: usize) -> Vec<Action> {
         if depth > 5 { return vec![]; }
         if let Some(key) = self.selected_project_key()
@@ -566,10 +611,17 @@ impl App {
                 EventResult::Continue
             }
             KeyCode::Char('l') if key.modifiers.contains(KeyModifiers::CONTROL) => {
-                if self.filtered_indices.is_empty() {
-                    return EventResult::Continue;
+                // Open multi-tab log dashboard for current project
+                if let Some(proj_key) = self.selected_project_key() {
+                    let has_running = self.running_tasks.iter().any(|(k, _)| k.starts_with(&format!("{}:", proj_key)));
+                    if has_running {
+                        self.log_viewing_project = Some(proj_key);
+                        self.log_dashboard_tab = 0;
+                        self.log_scroll = 0;
+                        self.mode = AppMode::LogDashboard;
+                    }
                 }
-                EventResult::Action(Action::DockerLogs)
+                EventResult::Continue
             }
             KeyCode::Char('r') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 if self.filtered_indices.is_empty() {

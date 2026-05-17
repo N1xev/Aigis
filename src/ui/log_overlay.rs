@@ -1,4 +1,5 @@
 use std::collections::VecDeque;
+use std::path::Path;
 use std::time::SystemTime;
 
 use ratatui::{
@@ -130,3 +131,156 @@ pub fn render_log_overlay(app: &App, frame: &mut Frame, scroll: usize, follow: b
         );
     frame.render_widget(para, overlay);
 }
+
+/// Render a multi-tab log dashboard overlay showing all running tasks
+/// for the current project. Tabs at the top, log content below.
+pub fn render_log_dashboard(app: &App, frame: &mut Frame) {
+    let area = frame.area();
+    let ow = (area.width as f32 * 0.9) as u16;
+    let oh = (area.height as f32 * 0.8) as u16;
+    let overlay = Rect {
+        x: (area.width.saturating_sub(ow)) / 2,
+        y: (area.height.saturating_sub(oh)) / 2,
+        width: ow,
+        height: oh,
+    };
+    frame.render_widget(Clear, overlay);
+
+    // Collect running task keys for the current project
+    let mut running_keys: Vec<String> = Vec::new();
+    if let Some(ref proj) = app.log_viewing_project {
+        for key in app.running_tasks.keys() {
+            if key.starts_with(&format!("{}:", proj)) {
+                running_keys.push(key.clone());
+            }
+        }
+        running_keys.sort();
+    }
+
+    let tab_count = running_keys.len();
+    let active_tab = if tab_count == 0 {
+        0
+    } else {
+        app.log_dashboard_tab.min(tab_count - 1)
+    };
+
+    // Build tab bar
+    let mut tab_spans: Vec<Span> = Vec::new();
+    tab_spans.push(Span::raw(" "));
+    for (i, key) in running_keys.iter().enumerate() {
+        let name = key.split(':').next_back().unwrap_or(key);
+        if i > 0 {
+            tab_spans.push(Span::styled(
+                " │ ",
+                Style::new().fg(app.config.theme.muted_color()),
+            ));
+        }
+        if i == active_tab {
+            tab_spans.push(Span::styled(
+                format!(" {} ", name),
+                Style::new()
+                    .fg(app.config.theme.bg_color())
+                    .bg(app.config.theme.accent_color())
+                    .add_modifier(Modifier::BOLD),
+            ));
+        } else {
+            tab_spans.push(Span::styled(
+                format!(" {} ", name),
+                Style::new().fg(app.config.theme.text_color()),
+            ));
+        }
+    }
+
+    // Determine the task being viewed
+    let viewing_task_key = running_keys.get(active_tab);
+    let viewing_task_name = viewing_task_key.and_then(|k| k.split(':').next_back().map(String::from));
+
+    let mut lines: Vec<Line> = Vec::new();
+
+    // Tab bar line
+    lines.push(Line::from(tab_spans));
+
+    // Separator
+    lines.push(Line::from(Span::raw("")));
+
+    // Log content
+    if let (Some(proj), Some(task_name)) = (&app.log_viewing_project, &viewing_task_name) {
+        let task_key = format!("{}:{}", proj, task_name);
+        if let Some(instance) = app.running_tasks.get(&task_key) {
+            // Status line
+            let status_str = format!("{:?}", instance.status);
+            let uptime = instance
+                .started_at
+                .map(|t| {
+                    let elapsed = SystemTime::now().duration_since(t).unwrap_or_default();
+                    let secs = elapsed.as_secs();
+                    format!("{}m{:02}s", secs / 60, secs % 60)
+                })
+                .unwrap_or_else(|| "--".to_string());
+            lines.push(Line::from(Span::styled(
+                format!(" {} | uptime: {}", status_str, uptime),
+                Style::new()
+                    .fg(app.config.theme.accent_color())
+                    .add_modifier(Modifier::BOLD),
+            )));
+            lines.push(Line::from(Span::raw("")));
+
+            // Log buffer lines
+            let buffer = &instance.log_buffer;
+            let inner_h = (oh.saturating_sub(6)) as usize;
+            let total = buffer.len();
+
+            let (range_start, range_end) = if total <= inner_h {
+                (0, total)
+            } else {
+                let end_pos = total.saturating_sub(app.log_scroll.min(total));
+                let start_pos = end_pos.saturating_sub(inner_h);
+                (start_pos, end_pos)
+            };
+
+            for (_, stream, text) in buffer.range(range_start..range_end) {
+                let color = match stream {
+                    0 => app.config.theme.text_color(),
+                    1 => Color::Red,
+                    _ => app.config.theme.text_color(),
+                };
+                lines.push(Line::from(Span::styled(text, Style::new().fg(color))));
+            }
+        } else {
+            lines.push(Line::from(Span::styled(
+                " Task no longer running",
+                Style::new().fg(app.config.theme.muted_color()),
+            )));
+        }
+    } else {
+        lines.push(Line::from(Span::styled(
+            " No running tasks for this project",
+            Style::new().fg(app.config.theme.muted_color()),
+        )));
+    }
+
+    // Footer
+    lines.push(Line::from(Span::raw("")));
+    lines.push(Line::from(Span::styled(
+        " [Esc/q] close  [←][→/Tab] switch task  [↑/↓] scroll  [f] follow",
+        Style::new().fg(app.config.theme.muted_color()),
+    )));
+
+    let project_name = app
+        .log_viewing_project
+        .as_deref()
+        .and_then(|p| Path::new(p).file_name().and_then(|n| n.to_str()))
+        .unwrap_or("?");
+    let title = format!(" Log Dashboard: {} ", project_name);
+
+    let para = Paragraph::new(lines)
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .title(title)
+                .title_alignment(ratatui::layout::Alignment::Left)
+                .style(Style::new().fg(app.config.theme.text_color())),
+        );
+    frame.render_widget(para, overlay);
+}
+

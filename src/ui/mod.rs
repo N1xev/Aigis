@@ -117,6 +117,11 @@ pub fn render(app: &App, frame: &mut Frame) {
     if matches!(app.mode, crate::app::AppMode::History) {
         history_pane::render_history(app, frame);
     }
+
+    // ── Log Dashboard overlay ───────────────────────────────
+    if matches!(app.mode, crate::app::AppMode::LogDashboard) {
+        log_overlay::render_log_dashboard(app, frame);
+    }
 }
 
 // ── Header ───────────────────────────────────────────────────
@@ -292,9 +297,9 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
         } else {
             spans.extend(btn("l", "git-log"));
         }
+        spans.extend(btn("Ctrl+l", "logs"));
         spans.extend(btn("L", "lazygit"));
         if crate::docker::docker_available() {
-            spans.extend(btn("Ctrl+l", "logs"));
             spans.extend(btn("Ctrl+r", "restart"));
             spans.extend(btn("Ctrl+s", "stop"));
         }
