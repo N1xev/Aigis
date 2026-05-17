@@ -13,17 +13,7 @@ use crossterm::{
 };
 use ratatui::{backend::CrosstermBackend, Terminal};
 
-mod actions;
-mod activity;
-mod app;
-mod config;
-mod docker;
-mod git;
-mod github;
-mod project;
-mod task;
-mod tmux_mod;
-mod ui;
+use aigis::{actions, app, config, docker, task, tmux_mod, ui};
 
 #[derive(Parser)]
 #[command(name = "Aigis", version, about = "Terminal Dev Project Hub")]

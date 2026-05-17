@@ -32,6 +32,7 @@ pub fn start_task(
         .stderr(Stdio::piped());
 
     let mut child = cmd.spawn()?;
+    notify_task_event(&def.name, "Started");
     let pid = child.id();
     let started_at = SystemTime::now();
     let key = task_key.to_string();
@@ -80,8 +81,17 @@ pub fn start_task(
     }
 
     // Exit code capture thread
+    let task_name = def.name.clone();
     std::thread::spawn(move || {
-        let _ = child.wait();
+        if let Ok(status) = child.wait() {
+            if let Some(code) = status.code() {
+                if code != 0 {
+                    notify_task_event(&task_name, &format!("Failed (exit code: {})", code));
+                } else {
+                    notify_task_event(&task_name, "Completed successfully");
+                }
+            }
+        }
     });
 
     Ok(TaskInstance {
@@ -123,6 +133,7 @@ pub fn stop_task(instance: &mut TaskInstance) -> std::io::Result<()> {
     }
 
     instance.status = TaskStatus::Stopped;
+    notify_task_event(&instance.def.name, "Stopped");
     instance.stopped_at = Some(SystemTime::now());
     instance.pid = None;
     Ok(())
@@ -165,4 +176,20 @@ pub fn check_auto_restarts(
     }
 
     to_restart
+}
+
+/// Send a desktop notification about a task event using system CLI.
+pub fn notify_task_event(task_name: &str, event: &str) {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = std::process::Command::new("notify-send")
+            .args([&format!("Aigis: {}", task_name), event])
+            .status();
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("osascript")
+            .args(["-e", &format!("display notification \"{}\" with title \"Aigis: {}\"", event, task_name)])
+            .status();
+    }
 }

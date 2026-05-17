@@ -3,6 +3,10 @@ name = "aigis"
 version = "0.1.0"
 edition = "2024"
 
+[lib]
+name = "aigis"
+path = "src/lib.rs"
+
 [dependencies]
 ratatui = { version = "0.30", default-features = false, features = ["crossterm", "all-widgets", "macros"] }
 crossterm = "0.29"
