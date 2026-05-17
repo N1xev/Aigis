@@ -1,5 +1,5 @@
 use ratatui::{
-    layout::Rect,
+    layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Clear, Paragraph, Wrap},
@@ -10,8 +10,8 @@ use crate::app::App;
 
 pub fn render_history(app: &App, frame: &mut Frame) {
     let area = frame.area();
-    let ow = (area.width as f32 * 0.7) as u16;
-    let oh = (area.height as f32 * 0.6) as u16;
+    let ow = (area.width as f32 * 0.8) as u16;
+    let oh = (area.height as f32 * 0.7) as u16;
     let overlay = Rect {
         x: (area.width - ow) / 2,
         y: (area.height - oh) / 2,
@@ -20,87 +20,141 @@ pub fn render_history(app: &App, frame: &mut Frame) {
     };
     frame.render_widget(Clear, overlay);
 
-    let mut lines: Vec<Line> = Vec::new();
+    let [left_area, right_area] =
+        Layout::horizontal([Constraint::Percentage(40), Constraint::Percentage(60)])
+            .areas(overlay);
 
     if let (Some(proj), Some(task_name)) = (&app.log_viewing_project, &app.log_viewing_task) {
         let runs = crate::task::history::load_history(proj, task_name);
 
+        let mut left_lines: Vec<Line> = Vec::new();
+        left_lines.push(Line::from(vec![Span::styled(
+            " #  Started       Dur   Exit  Status",
+            Style::new()
+                .fg(app.config.theme.accent_color())
+                .add_modifier(Modifier::BOLD),
+        )]));
+
         if runs.is_empty() {
-            lines.push(Line::from(Span::styled(
-                "No history yet",
+            left_lines.push(Line::from(Span::styled(
+                " No history yet",
                 Style::new().fg(app.config.theme.muted_color()),
             )));
         } else {
-            // Header
-            lines.push(Line::from(vec![
-                Span::styled(
-                    format!(" {:<3} {:<20} {:<10} {:<5}  Status", "#", "Started", "Duration", "Exit"),
-                    Style::new()
-                        .fg(app.config.theme.accent_color())
-                        .add_modifier(Modifier::BOLD),
-                ),
-            ]));
-
-            // Apply scroll offset
-            let scroll = app.history_scroll;
-            let display_runs: Vec<_> = runs.iter().rev().skip(scroll).collect();
-
-            for (i, run) in display_runs.iter().enumerate() {
-                let run_num = runs.len() - (scroll + i);
-                let started = &run.started_at[..19.min(run.started_at.len())]; // truncate ISO
+            for (i, run) in runs.iter().enumerate().rev() {
+                let run_num = runs.len() - i;
+                let is_selected = i == runs.len() - 1 - app.history_selected_index;
+                let started = &run.started_at[..19.min(run.started_at.len())];
                 let dur = run
                     .duration_secs
                     .map_or("-".to_string(), |s| format!("{}s", s));
                 let exit = run
                     .exit_code
                     .map_or("-".to_string(), |c| c.to_string());
-                let (status_icon, status_color) = match run.status.as_str() {
+                let (icon, color) = match run.status.as_str() {
                     "completed" => ("✓", Color::Green),
                     "failed" => ("✗", Color::Red),
                     "killed" => ("■", Color::Yellow),
                     _ => ("?", Color::DarkGray),
                 };
 
-                lines.push(Line::from(vec![
+                let prefix = if is_selected { ">" } else { " " };
+                let line_style = if is_selected {
+                    Style::new()
+                        .fg(app.config.theme.highlight_color())
+                        .add_modifier(Modifier::BOLD)
+                } else {
+                    Style::new().fg(app.config.theme.text_color())
+                };
+
+                left_lines.push(Line::from(vec![
+                    Span::styled(prefix, line_style),
+                    Span::styled(format!("{:<3}", run_num), line_style),
                     Span::styled(
-                        format!(" {:<3}", run_num),
-                        Style::new().fg(app.config.theme.text_color()),
-                    ),
-                    Span::styled(
-                        format!(" {:<20}", started),
+                        format!(" {:<12}", started),
                         Style::new().fg(app.config.theme.muted_color()),
                     ),
                     Span::styled(
-                        format!(" {:<10}", dur),
+                        format!(" {:<5}", dur),
                         Style::new().fg(app.config.theme.muted_color()),
                     ),
                     Span::styled(
-                        format!(" {:<5}", exit),
+                        format!(" {:<4}", exit),
                         Style::new().fg(app.config.theme.muted_color()),
                     ),
                     Span::styled(
-                        format!(" {}", status_icon),
-                        Style::new()
-                            .fg(status_color)
-                            .add_modifier(Modifier::BOLD),
+                        format!(" {}", icon),
+                        Style::new().fg(color).add_modifier(Modifier::BOLD),
                     ),
                 ]));
             }
         }
+
+        let left_para = Paragraph::new(left_lines)
+            .block(Block::bordered().title(" Runs "))
+            .wrap(Wrap { trim: false });
+        frame.render_widget(left_para, left_area);
+
+        let selected_run_idx = runs
+            .len()
+            .saturating_sub(1)
+            .saturating_sub(app.history_selected_index);
+        if let Some(run) = runs.get(selected_run_idx) {
+            let log_path = std::path::PathBuf::from(&run.log_path);
+            let log_lines = crate::task::log::read_log(&log_path);
+
+            let mut right_lines: Vec<Line> = Vec::new();
+            let inner_h = right_area.height.saturating_sub(2) as usize;
+
+            if log_lines.is_empty() {
+                right_lines.push(Line::from(Span::styled(
+                    " (empty log)",
+                    Style::new().fg(app.config.theme.muted_color()),
+                )));
+            } else {
+                let visible_count =
+                    inner_h.min(log_lines.len().saturating_sub(app.history_log_scroll));
+
+                for (time, stream, text) in
+                    log_lines.iter().skip(app.history_log_scroll).take(inner_h)
+                {
+                    let color = match stream.as_str() {
+                        "stderr" => Color::Red,
+                        _ => app.config.theme.text_color(),
+                    };
+                    right_lines.push(Line::from(vec![
+                        Span::styled(format!("[{}]", time), Style::new().fg(Color::DarkGray)),
+                        Span::styled(format!(" {}", text), Style::new().fg(color)),
+                    ]));
+                }
+
+                if right_lines.is_empty() {
+                    right_lines.push(Line::from(Span::styled(
+                        " (empty log)",
+                        Style::new().fg(app.config.theme.muted_color()),
+                    )));
+                } else {
+                    right_lines.push(Line::from(Span::styled(
+                        format!(
+                            " Lines {}-{} of {}  |  ^U/^D scroll  Esc close ",
+                            app.history_log_scroll + 1,
+                            app.history_log_scroll + visible_count,
+                            log_lines.len(),
+                        ),
+                        Style::new().fg(app.config.theme.muted_color()),
+                    )));
+                }
+            }
+
+            let right_para = Paragraph::new(right_lines)
+                .block(Block::bordered().title(" Log "))
+                .wrap(Wrap { trim: false });
+            frame.render_widget(right_para, right_area);
+        } else {
+            let right_para = Paragraph::new("Select a run to view logs")
+                .block(Block::bordered().title(" Log "))
+                .wrap(Wrap { trim: false });
+            frame.render_widget(right_para, right_area);
+        }
     }
-
-    lines.push(Line::from(""));
-    lines.push(Line::from(Span::styled(
-        " Esc/q to close  |  \u{2191}\u{2193} scroll ",
-        Style::new().fg(app.config.theme.muted_color()),
-    )));
-
-    let para = Paragraph::new(lines)
-        .block(
-            Block::bordered()
-                .title(" Task History ")
-                .style(Style::new().fg(app.config.theme.text_color())),
-        )
-        .wrap(Wrap { trim: false });
-    frame.render_widget(para, overlay);
 }

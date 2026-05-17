@@ -93,7 +93,8 @@ pub struct App {
     pub log_viewing_project: Option<String>,
     pub log_scroll: usize,
     pub log_follow: bool,
-    pub history_scroll: usize,
+    pub history_selected_index: usize,
+    pub history_log_scroll: usize,
     pub log_dashboard_tab: usize,
 }
 
@@ -192,7 +193,8 @@ impl App {
             log_viewing_project: None,
             log_scroll: 0,
             log_follow: true,
-            history_scroll: 0,
+            history_selected_index: 0,
+            history_log_scroll: 0,
             log_dashboard_tab: 0,
         }
     }
@@ -480,15 +482,34 @@ impl App {
                 self.mode = AppMode::Browse;
                 self.log_viewing_task = None;
                 self.log_viewing_project = None;
-                self.history_scroll = 0;
+                self.history_selected_index = 0;
+                self.history_log_scroll = 0;
                 EventResult::Continue
             }
             KeyCode::Up => {
-                self.history_scroll = self.history_scroll.saturating_add(1);
+                self.history_selected_index = self.history_selected_index.saturating_sub(1);
+                self.history_log_scroll = 0;
                 EventResult::Continue
             }
             KeyCode::Down => {
-                self.history_scroll = self.history_scroll.saturating_sub(1);
+                if let (Some(proj), Some(task_name)) =
+                    (&self.log_viewing_project.clone(), &self.log_viewing_task.clone())
+                {
+                    let runs = crate::task::history::load_history(proj, task_name);
+                    if !runs.is_empty() {
+                        self.history_selected_index =
+                            (self.history_selected_index + 1).min(runs.len() - 1);
+                    }
+                }
+                self.history_log_scroll = 0;
+                EventResult::Continue
+            }
+            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.history_log_scroll = self.history_log_scroll.saturating_sub(5);
+                EventResult::Continue
+            }
+            KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.history_log_scroll += 5;
                 EventResult::Continue
             }
             _ => EventResult::Continue,
@@ -749,7 +770,8 @@ impl App {
                 {
                     self.log_viewing_project = Some(key);
                     self.log_viewing_task = Some(tasks[self.task_selected_index].name.clone());
-                    self.history_scroll = 0;
+                    self.history_selected_index = 0;
+                    self.history_log_scroll = 0;
                     self.mode = AppMode::History;
                 }
                 EventResult::Continue
