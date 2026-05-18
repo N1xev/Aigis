@@ -1,9 +1,10 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io::{BufRead, Write};
+use std::io::Write;
 use std::sync::mpsc;
 use std::time::SystemTime;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use portable_pty::CommandBuilder;
 
 use crate::activity::CommitEvent;
 use crate::config::Config;
@@ -14,7 +15,7 @@ use crate::project::{discover_projects, Project};
 use crate::task::log;
 use crate::task::{TaskDef, TaskInstance, TaskSource, TaskStatus};
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum AppMode {
     Browse,
     Search,
@@ -115,15 +116,13 @@ pub struct App {
     pub log_dashboard_tab: usize,
     pub history_dashboard_tab: usize,
     pub explorer_state: Option<crate::ui::file_explorer::ExploreState>,
-    pub term_input: String,
     pub term_output: VecDeque<(u8, String)>,
-    pub term_history: Vec<String>,
-    pub term_history_pos: Option<usize>,
     pub term_cwd: Option<std::path::PathBuf>,
     pub term_scroll: usize,
     pub term_tx: std::sync::mpsc::Sender<(u8, String)>,
     pub term_rx: std::sync::mpsc::Receiver<(u8, String)>,
-    pub term_shell_stdin: Option<std::process::ChildStdin>,
+    pub term_stdin: Option<Box<dyn std::io::Write + Send>>,
+    pub term_child: Option<Box<dyn portable_pty::Child + Send + Sync>>,
 }
 
 impl App {
@@ -264,15 +263,13 @@ impl App {
             log_dashboard_tab: 0,
             history_dashboard_tab: 0,
             explorer_state: None,
-            term_input: String::new(),
             term_output: VecDeque::new(),
-            term_history: Vec::new(),
-            term_history_pos: None,
             term_cwd: None,
             term_scroll: 0,
             term_tx,
             term_rx,
-            term_shell_stdin: None,
+            term_stdin: None,
+            term_child: None,
         }
     }
 
@@ -405,8 +402,11 @@ impl App {
             return EventResult::Continue;
         }
 
-        // Ctrl+C quits in any mode
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
+        // Ctrl+C quits — but NOT in terminal mode (forwarded to shell)
+        if self.mode != AppMode::Terminal
+            && key.code == KeyCode::Char('c')
+            && key.modifiers.contains(KeyModifiers::CONTROL)
+        {
             return EventResult::Quit;
         }
 
@@ -853,67 +853,145 @@ impl App {
 
     fn handle_terminal_key(&mut self, key: KeyEvent) -> EventResult {
         match key.code {
+            // Esc/q exits terminal mode and closes the PTY (kills the shell)
             KeyCode::Esc | KeyCode::Char('q') => {
-                self.term_shell_stdin.take();
+                self.term_stdin.take();
+                if let Some(mut child) = self.term_child.take() {
+                    let _ = child.kill();
+                }
                 self.mode = AppMode::Browse;
                 EventResult::Continue
             }
+            // Forward Enter → newline
             KeyCode::Enter => {
-                let cmd = self.term_input.trim().to_string();
-                if !cmd.is_empty() {
-                    self.term_history.push(cmd.clone());
-                    self.term_history_pos = None;
-                    self.term_scroll = 0;
-                    self.term_output.push_back((0, format!("$ {}", cmd)));
-
-                    // Write to persistent shell's stdin
-                    if let Some(ref mut stdin) = self.term_shell_stdin {
-                        let _ = writeln!(stdin, "{}", cmd);
-                        let _ = stdin.flush();
-                    }
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = writeln!(stdin);
+                    let _ = stdin.flush();
                 }
-                self.term_input.clear();
                 EventResult::Continue
             }
-            KeyCode::Char(c) => {
-                self.term_input.push(c);
-                EventResult::Continue
-            }
+            // Forward Backspace → DEL (0x7f)
             KeyCode::Backspace => {
-                self.term_input.pop();
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x7f");
+                    let _ = stdin.flush();
+                }
                 EventResult::Continue
             }
+            // Forward Tab
+            KeyCode::Tab => {
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\t");
+                    let _ = stdin.flush();
+                }
+                EventResult::Continue
+            }
+            // Ctrl+C → SIGINT (0x03)
+            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x03");
+                    let _ = stdin.flush();
+                }
+                EventResult::Continue
+            }
+            // Ctrl+D → EOF (0x04)
+            KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x04");
+                    let _ = stdin.flush();
+                }
+                EventResult::Continue
+            }
+            // Ctrl+Z → suspend (0x1a)
+            KeyCode::Char('z') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x1a");
+                    let _ = stdin.flush();
+                }
+                EventResult::Continue
+            }
+            // Other Ctrl+letter → control character
+            KeyCode::Char(c) if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let code = (c as u8) & 0x1f;
+                    let _ = write!(stdin, "{}", code as char);
+                    let _ = stdin.flush();
+                }
+                EventResult::Continue
+            }
+            // Regular character → write to PTY
+            KeyCode::Char(c) => {
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "{}", c);
+                    let _ = stdin.flush();
+                }
+                EventResult::Continue
+            }
+            // Arrow keys → escape sequences
             KeyCode::Up => {
-                if !self.term_history.is_empty() {
-                    let pos = self.term_history_pos.unwrap_or(self.term_history.len());
-                    if pos > 0 {
-                        self.term_history_pos = Some(pos - 1);
-                        self.term_input = self.term_history[pos - 1].clone();
-                    }
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x1b[A");
+                    let _ = stdin.flush();
                 }
                 EventResult::Continue
             }
             KeyCode::Down => {
-                if let Some(pos) = self.term_history_pos {
-                    let next = pos + 1;
-                    if next < self.term_history.len() {
-                        self.term_history_pos = Some(next);
-                        self.term_input = self.term_history[next].clone();
-                    } else {
-                        self.term_history_pos = None;
-                        self.term_input.clear();
-                    }
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x1b[B");
+                    let _ = stdin.flush();
+                }
+                EventResult::Continue
+            }
+            KeyCode::Right => {
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x1b[C");
+                    let _ = stdin.flush();
+                }
+                EventResult::Continue
+            }
+            KeyCode::Left => {
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x1b[D");
+                    let _ = stdin.flush();
+                }
+                EventResult::Continue
+            }
+            KeyCode::Home => {
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x1b[H");
+                    let _ = stdin.flush();
+                }
+                EventResult::Continue
+            }
+            KeyCode::End => {
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x1b[F");
+                    let _ = stdin.flush();
                 }
                 EventResult::Continue
             }
             KeyCode::PageUp => {
-                self.term_scroll = self.term_scroll.saturating_add(10);
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x1b[5~");
+                    let _ = stdin.flush();
+                }
                 EventResult::Continue
             }
             KeyCode::PageDown => {
-                self.term_scroll = self.term_scroll.saturating_sub(10);
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x1b[6~");
+                    let _ = stdin.flush();
+                }
                 EventResult::Continue
             }
+            KeyCode::Delete => {
+                if let Some(ref mut stdin) = self.term_stdin {
+                    let _ = write!(stdin, "\x1b[3~");
+                    let _ = stdin.flush();
+                }
+                EventResult::Continue
+            }
+            // Ignore other keys
             _ => EventResult::Continue,
         }
     }
@@ -1219,46 +1297,61 @@ impl App {
                 EventResult::Continue
             }
             KeyCode::Char('`') => {
-                self.term_input.clear();
+                self.term_output.clear();
                 self.term_cwd = self.selected_project_key().map(|key| key.into());
-                self.mode = AppMode::Terminal;
-
-                // Spawn a persistent shell
-                let shell = std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string());
+                let shell = std::env::var("SHELL").unwrap_or_else(|_| "bash".to_string());
                 let cwd = self.term_cwd.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
-                match std::process::Command::new(&shell)
-                    .current_dir(&cwd)
-                    .stdin(std::process::Stdio::piped())
-                    .stdout(std::process::Stdio::piped())
-                    .stderr(std::process::Stdio::piped())
-                    .spawn()
-                {
-                    Ok(mut child) => {
-                        self.term_shell_stdin = child.stdin.take();
-                        // stdout thread
-                        if let Some(out) = child.stdout.take() {
-                            let tx = self.term_tx.clone();
-                            std::thread::spawn(move || {
-                                for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                                    if tx.send((0, line)).is_err() { break; }
-                                }
-                            });
+
+                let pty_system = portable_pty::native_pty_system();
+                match pty_system.openpty(portable_pty::PtySize {
+                    rows: 24,
+                    cols: 80,
+                    pixel_width: 0,
+                    pixel_height: 0,
+                }) {
+                    Ok(pair) => {
+                        let mut cmd = CommandBuilder::new(&shell);
+                        cmd.cwd(cwd.as_os_str());
+                        match pair.slave.spawn_command(cmd) {
+                            Ok(child) => {
+                                self.term_child = Some(child);
+                            }
+                            Err(e) => {
+                                let _ = self.term_tx.send((1, format!("PTY spawn error: {}", e)));
+                            }
                         }
-                        // stderr thread
-                        if let Some(err) = child.stderr.take() {
+
+                        match pair.master.take_writer() {
+                            Ok(writer) => {
+                                self.term_stdin = Some(writer);
+                            }
+                            Err(e) => {
+                                let _ = self.term_tx.send((1, format!("PTY writer error: {}", e)));
+                            }
+                        }
+
+                        if let Ok(reader) = pair.master.try_clone_reader() {
                             let tx = self.term_tx.clone();
                             std::thread::spawn(move || {
-                                for line in std::io::BufReader::new(err).lines().map_while(Result::ok) {
-                                    if tx.send((1, line)).is_err() { break; }
+                                use std::io::Read;
+                                let mut buf = [0u8; 4096];
+                                let mut r: Box<dyn std::io::Read + Send> = reader;
+                                while let Ok(n) = r.read(&mut buf) {
+                                    if n == 0 { break; }
+                                    let text = String::from_utf8_lossy(&buf[..n]).to_string();
+                                    for line in text.split('\n') {
+                                        if tx.send((0, line.to_string())).is_err() { return; }
+                                    }
                                 }
                             });
                         }
                     }
                     Err(e) => {
-                        let _ = self.term_tx.send((1, format!("Failed to start shell: {}", e)));
+                        let _ = self.term_tx.send((1, format!("PTY error: {}", e)));
                     }
                 }
 
+                self.mode = AppMode::Terminal;
                 EventResult::Continue
             }
             KeyCode::Char('h') => {

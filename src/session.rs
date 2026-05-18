@@ -14,7 +14,6 @@ pub struct SessionState {
     pub log_dashboard_tab: usize,
     pub log_scroll: usize,
     pub settings_selection: usize,
-    pub term_input: String,
 }
 
 impl Default for SessionState {
@@ -30,7 +29,6 @@ impl Default for SessionState {
             log_dashboard_tab: 0,
             log_scroll: 0,
             settings_selection: 0,
-            term_input: String::new(),
         }
     }
 }

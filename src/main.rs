@@ -73,9 +73,6 @@ fn main() -> std::io::Result<()> {
         }
         app.task_selected_index = session.task_selected_index;
         app.settings_selection = session.settings_selection;
-        if !session.term_input.is_empty() {
-            app.term_input = session.term_input;
-        }
     }
 
     let result = run(&mut terminal, &mut app);
@@ -107,12 +104,6 @@ fn run(
                 crossterm::event::Event::Key(key) => {
                     match app.handle_event(key) {
                         app::EventResult::Quit => {
-                            // Save session before quit
-                            let term_input_truncated = {
-                                let mut s = app.term_input.clone();
-                                s.truncate(100);
-                                s
-                            };
                             let session_state = session::SessionState {
                                 selected_index: app.selected_index,
                                 filtered_indices: app.filtered_indices.clone(),
@@ -124,7 +115,6 @@ fn run(
                                 log_dashboard_tab: app.log_dashboard_tab,
                                 log_scroll: app.log_scroll,
                                 settings_selection: app.settings_selection,
-                                term_input: term_input_truncated,
                             };
                             session::save_session(&session_state);
                             break Ok(());

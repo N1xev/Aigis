@@ -7,7 +7,8 @@ use ratatui::{
 };
 use crate::app::App;
 
-/// Render the embedded terminal overlay with streaming output and a real prompt.
+/// Render the embedded terminal overlay with real PTY output.
+/// The shell provides its own prompt — we just display the raw output.
 pub fn render_terminal(app: &App, frame: &mut Frame) {
     let area = frame.area();
     let ow = (area.width as f32 * 0.85) as u16;
@@ -19,14 +20,10 @@ pub fn render_terminal(app: &App, frame: &mut Frame) {
     frame.render_widget(Clear, overlay);
     frame.render_widget(Paragraph::new("").style(Style::new().bg(app.config.theme.bg_color())), overlay);
 
-    // Split: output (top ~75%) + cwd line + input (bottom)
-    let [output_area, cwd_area, input_area] = Layout::vertical([
-        Constraint::Fill(1),
-        Constraint::Length(1),
-        Constraint::Length(3),
-    ]).areas(overlay);
+    // Single output area fills the entire overlay
+    let [output_area] = Layout::vertical([Constraint::Fill(1)]).areas(overlay);
 
-    // ── Output area with scroll ──────────────────────────────────
+    // Output with scroll
     let inner_h = (output_area.height as usize).saturating_sub(3); // -2 borders, -1 footer
     let max_scroll = app.term_output.len().saturating_sub(inner_h);
     let scroll = app.term_scroll.min(max_scroll);
@@ -57,32 +54,4 @@ pub fn render_terminal(app: &App, frame: &mut Frame) {
     let out_para = Paragraph::new(out_lines)
         .block(Block::default().borders(Borders::ALL).border_set(app.config.theme.border_set()).title(" Terminal "));
     frame.render_widget(out_para, output_area);
-
-    // ── CWD label ────────────────────────────────────────────────
-    let cwd_text = match &app.term_cwd {
-        Some(p) => format!(" CWD: {} ", p.display()),
-        None => " CWD: ~ ".to_string(),
-    };
-    let cwd_span = Span::styled(cwd_text, Style::new().fg(app.config.theme.muted_color()));
-    frame.render_widget(Paragraph::new(Line::from(cwd_span)), cwd_area);
-
-    // ── Input area with real prompt ──────────────────────────────
-    let user = std::env::var("USER").unwrap_or_else(|_| "user".into());
-    let hostname = std::env::var("HOSTNAME")
-        .or_else(|_| std::env::var("HOST"))
-        .unwrap_or_else(|_| {
-            // fallback: try reading /etc/hostname
-            std::fs::read_to_string("/etc/hostname")
-                .map(|s| s.trim().to_string())
-                .unwrap_or_else(|_| "host".into())
-        });
-    let cwd_display = match &app.term_cwd {
-        Some(p) => p.to_string_lossy().to_string(),
-        None => "~".to_string(),
-    };
-
-    let prompt = format!("{}@{}:{} $ {}", user, hostname, cwd_display, app.term_input);
-    let input_para = Paragraph::new(prompt)
-        .style(Style::new().fg(app.config.theme.accent_color()));
-    frame.render_widget(input_para, input_area);
 }
