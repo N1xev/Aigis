@@ -784,7 +784,7 @@ impl App {
                 EventResult::Continue
             }
             KeyCode::Up => { self.log_scroll = self.log_scroll.saturating_sub(1); EventResult::Continue }
-            KeyCode::Down => { self.log_scroll += 1; EventResult::Continue }
+            KeyCode::Down => { self.log_scroll = self.log_scroll.saturating_add(1); EventResult::Continue }
             KeyCode::Char('f') => { EventResult::Continue }
             _ => EventResult::Continue,
         }
@@ -1218,7 +1218,7 @@ impl App {
                 if self.selected_index == 0 {
                     self.selected_index = self.filtered_indices.len() - 1;
                 } else {
-                    self.selected_index -= 1;
+                    self.selected_index = self.selected_index.saturating_sub(1);
                 }
                 self.task_selected_index = 0;
                 EventResult::Continue

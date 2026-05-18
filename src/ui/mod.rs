@@ -241,9 +241,9 @@ fn render_project_list(app: &App, area: Rect, frame: &mut Frame) {
                 None => Span::styled("  ?", Style::new().fg(app.config.theme.muted_color())),
             };
             let pr_span = match &p.github_info {
-                Some(info) if info.pr_count.is_some_and(|c| c > 0) => {
+                Some(info) if info.pr_count.unwrap_or(0) > 0 => {
                     Span::styled(
-                        format!(" PR:{}", info.pr_count.unwrap()),
+                        format!(" PR:{}", info.pr_count.unwrap_or(0)),
                         Style::new().fg(app.config.theme.accent_color()),
                     )
                 }
