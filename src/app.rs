@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::io::BufRead;
 use std::sync::mpsc;
 use std::time::SystemTime;
 
@@ -89,7 +90,9 @@ pub struct App {
     pub git_unstaged: Vec<String>,
     pub git_untracked: Vec<String>,
     pub settings_selection: usize,
+    pub settings_tab: usize,
     pub task_selected_index: usize,
+    pub help_tab: usize,
     pub github_enabled: bool,
     pub docker_enabled: bool,
     pub tmux_enabled: bool,
@@ -118,6 +121,8 @@ pub struct App {
     pub term_history_pos: Option<usize>,
     pub term_cwd: Option<std::path::PathBuf>,
     pub term_scroll: usize,
+    pub term_tx: std::sync::mpsc::Sender<(u8, String)>,
+    pub term_rx: std::sync::mpsc::Receiver<(u8, String)>,
 }
 
 impl App {
@@ -180,6 +185,7 @@ impl App {
         let (task_log_tx, task_log_rx) = mpsc::channel();
         let (port_tx, port_rx) = mpsc::channel();
         let (exit_code_tx, exit_code_rx) = mpsc::channel();
+        let (term_tx, term_rx) = std::sync::mpsc::channel();
 
         // Restore previously running tasks from state file
         let saved_tasks = crate::task::runner::load_active_tasks();
@@ -232,7 +238,9 @@ impl App {
             git_unstaged: Vec::new(),
             git_untracked: Vec::new(),
             settings_selection: 0,
+            settings_tab: 0,
             task_selected_index: 0,
+            help_tab: 0,
             github_enabled: gi,
             docker_enabled: di,
             tmux_enabled: ti,
@@ -261,6 +269,8 @@ impl App {
             term_history_pos: None,
             term_cwd: None,
             term_scroll: 0,
+            term_tx,
+            term_rx,
         }
     }
 
@@ -324,6 +334,16 @@ impl App {
         }
     }
 
+    /// Drain streaming terminal output from background command threads.
+    pub fn poll_term_output(&mut self) {
+        while let Ok((stream, line)) = self.term_rx.try_recv() {
+            self.term_output.push_back((stream, line));
+            while self.term_output.len() > 1000 {
+                self.term_output.pop_front();
+            }
+        }
+    }
+
     /// Drain log lines from background task threads into the corresponding
     /// task instance log buffers. Should be called each frame.
     pub fn poll_task_logs(&mut self) {
@@ -346,6 +366,15 @@ impl App {
         }
         let real_idx = self.filtered_indices[self.selected_index];
         Some(self.projects[real_idx].path.to_string_lossy().to_string())
+    }
+
+    pub fn settings_tab_items(&self, tab: usize) -> usize {
+        match tab {
+            0 => 3,
+            1 => 2,
+            2 => 3,
+            _ => 0,
+        }
     }
 
     /// Get tasks for the selected project.
@@ -430,6 +459,16 @@ impl App {
                 self.mode = AppMode::Browse;
                 EventResult::Continue
             }
+            KeyCode::Right | KeyCode::Tab => {
+                let max_tab = if self.no_integrations { 3 } else { 4 };
+                self.help_tab = (self.help_tab + 1) % (max_tab + 1);
+                EventResult::Continue
+            }
+            KeyCode::Left => {
+                let max_tab = if self.no_integrations { 3 } else { 4 };
+                self.help_tab = if self.help_tab == 0 { max_tab } else { self.help_tab - 1 };
+                EventResult::Continue
+            }
             _ => EventResult::Continue,
         }
     }
@@ -494,125 +533,146 @@ impl App {
     }
 
     fn handle_settings_key(&mut self, key: KeyEvent) -> EventResult {
-        const SETTINGS_COUNT: usize = 8;
         const SORT_OPTIONS: &[&str] = &["modified", "name", "branch"];
 
         match key.code {
             KeyCode::Up => {
-                self.settings_selection = if self.settings_selection == 0 {
-                    SETTINGS_COUNT - 1
+                let count = self.settings_tab_items(self.settings_tab);
+                self.settings_selection = if count == 0 {
+                    0
+                } else if self.settings_selection == 0 {
+                    count.saturating_sub(1)
                 } else {
                     self.settings_selection - 1
                 };
                 EventResult::Continue
             }
             KeyCode::Down => {
-                self.settings_selection = (self.settings_selection + 1) % SETTINGS_COUNT;
+                let count = self.settings_tab_items(self.settings_tab);
+                self.settings_selection = if count == 0 {
+                    0
+                } else {
+                    (self.settings_selection + 1) % count
+                };
+                EventResult::Continue
+            }
+            KeyCode::Tab => {
+                self.settings_tab = (self.settings_tab + 1) % 3;
+                self.settings_selection = 0;
                 EventResult::Continue
             }
             KeyCode::Enter | KeyCode::Char(' ') => {
-                match self.settings_selection {
-                    0 => self.github_enabled = !self.github_enabled,
-                    1 => self.docker_enabled = !self.docker_enabled,
-                    2 => self.tmux_enabled = !self.tmux_enabled,
-                    _ => {}
+                if self.settings_tab == 0 {
+                    match self.settings_selection {
+                        0 => self.github_enabled = !self.github_enabled,
+                        1 => self.docker_enabled = !self.docker_enabled,
+                        2 => self.tmux_enabled = !self.tmux_enabled,
+                        _ => {}
+                    }
                 }
                 EventResult::Continue
             }
             KeyCode::Right => {
-                match self.settings_selection {
-                    3 => {
-                        // Scan depth: 1..=5
-                        let current = self.config.settings.scan_depth.clamp(1, 5);
-                        let next = if current >= 5 { 1 } else { current + 1 };
-                        self.config.settings.scan_depth = next;
+                if self.settings_tab == 0 {
+                    self.settings_tab = (self.settings_tab + 1) % 3;
+                    self.settings_selection = 0;
+                } else {
+                    match self.settings_tab {
+                        1 => match self.settings_selection {
+                            0 => {
+                                let current = self.config.settings.scan_depth.clamp(1, 5);
+                                self.config.settings.scan_depth = if current >= 5 { 1 } else { current + 1 };
+                            }
+                            1 => {
+                                let current = self.config.settings.sort_by.as_str();
+                                let pos = SORT_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
+                                self.config.settings.sort_by = SORT_OPTIONS[(pos + 1) % SORT_OPTIONS.len()].to_string();
+                            }
+                            _ => {}
+                        },
+                        2 => match self.settings_selection {
+                            0 => {
+                                let current = self.config.settings.theme_preset.as_str();
+                                let pos = crate::config::THEME_PRESETS
+                                    .iter()
+                                    .position(|&s| s == current)
+                                    .unwrap_or(0);
+                                let next = crate::config::THEME_PRESETS
+                                    [(pos + 1) % crate::config::THEME_PRESETS.len()];
+                                self.config.settings.theme_preset = next.to_string();
+                                self.config.theme = crate::config::Theme::preset(next);
+                            }
+                            1 => {
+                                const BORDER_OPTIONS: &[&str] = &["rounded", "single", "double", "dots", "dashes"];
+                                let current = self.config.theme.border_style.as_str();
+                                let pos = BORDER_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
+                                self.config.theme.border_style = BORDER_OPTIONS[(pos + 1) % BORDER_OPTIONS.len()].to_string();
+                            }
+                            2 => {
+                                const CORNER_OPTIONS: &[&str] = &["rounded", "sharp", "plus"];
+                                let current = self.config.theme.corner_style.as_str();
+                                let pos = CORNER_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
+                                self.config.theme.corner_style = CORNER_OPTIONS[(pos + 1) % CORNER_OPTIONS.len()].to_string();
+                            }
+                            _ => {}
+                        },
+                        _ => {}
                     }
-                    4 => {
-                        // Sort by: cycle forward
-                        let current = self.config.settings.sort_by.as_str();
-                        let pos = SORT_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
-                        let next = SORT_OPTIONS[(pos + 1) % SORT_OPTIONS.len()];
-                        self.config.settings.sort_by = next.to_string();
-                    }
-                    5 => {
-                        // Theme: cycle forward
-                        let current = self.config.settings.theme_preset.as_str();
-                        let pos = crate::config::THEME_PRESETS
-                            .iter()
-                            .position(|&s| s == current)
-                            .unwrap_or(0);
-                        let next = crate::config::THEME_PRESETS
-                            [(pos + 1) % crate::config::THEME_PRESETS.len()];
-                        self.config.settings.theme_preset = next.to_string();
-                        self.config.theme = crate::config::Theme::preset(next);
-                    }
-                    6 => {
-                        // Border style: cycle forward
-                        const BORDER_OPTIONS: &[&str] = &["rounded", "single", "double", "dots", "dashes"];
-                        let current = self.config.theme.border_style.as_str();
-                        let pos = BORDER_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
-                        let next = BORDER_OPTIONS[(pos + 1) % BORDER_OPTIONS.len()];
-                        self.config.theme.border_style = next.to_string();
-                    }
-                    7 => {
-                        // Corner style: cycle forward
-                        const CORNER_OPTIONS: &[&str] = &["rounded", "sharp", "plus"];
-                        let current = self.config.theme.corner_style.as_str();
-                        let pos = CORNER_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
-                        let next = CORNER_OPTIONS[(pos + 1) % CORNER_OPTIONS.len()];
-                        self.config.theme.corner_style = next.to_string();
-                    }
-                    _ => {}
                 }
                 EventResult::Continue
             }
             KeyCode::Left => {
-                match self.settings_selection {
-                    3 => {
-                        // Scan depth: 1..=5
-                        let current = self.config.settings.scan_depth.clamp(1, 5);
-                        let prev = if current <= 1 { 5 } else { current - 1 };
-                        self.config.settings.scan_depth = prev;
+                if self.settings_tab == 0 {
+                    self.settings_tab = 2;
+                    self.settings_selection = 0;
+                } else {
+                    match self.settings_tab {
+                        1 => match self.settings_selection {
+                            0 => {
+                                let current = self.config.settings.scan_depth.clamp(1, 5);
+                                self.config.settings.scan_depth = if current <= 1 { 5 } else { current - 1 };
+                            }
+                            1 => {
+                                let current = self.config.settings.sort_by.as_str();
+                                let pos = SORT_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
+                                let prev = if pos == 0 { SORT_OPTIONS.len() - 1 } else { pos - 1 };
+                                self.config.settings.sort_by = SORT_OPTIONS[prev].to_string();
+                            }
+                            _ => {}
+                        },
+                        2 => match self.settings_selection {
+                            0 => {
+                                let current = self.config.settings.theme_preset.as_str();
+                                let pos = crate::config::THEME_PRESETS
+                                    .iter()
+                                    .position(|&s| s == current)
+                                    .unwrap_or(0);
+                                let len = crate::config::THEME_PRESETS.len();
+                                let prev = if pos == 0 { len - 1 } else { pos - 1 };
+                                let prev_name = crate::config::THEME_PRESETS[prev];
+                                self.config.settings.theme_preset = prev_name.to_string();
+                                self.config.theme = crate::config::Theme::preset(prev_name);
+                            }
+                            1 => {
+                                const BORDER_OPTIONS: &[&str] = &["rounded", "single", "double", "dots", "dashes"];
+                                let current = self.config.theme.border_style.as_str();
+                                let pos = BORDER_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
+                                let len = BORDER_OPTIONS.len();
+                                let prev = if pos == 0 { len - 1 } else { pos - 1 };
+                                self.config.theme.border_style = BORDER_OPTIONS[prev].to_string();
+                            }
+                            2 => {
+                                const CORNER_OPTIONS: &[&str] = &["rounded", "sharp", "plus"];
+                                let current = self.config.theme.corner_style.as_str();
+                                let pos = CORNER_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
+                                let len = CORNER_OPTIONS.len();
+                                let prev = if pos == 0 { len - 1 } else { pos - 1 };
+                                self.config.theme.corner_style = CORNER_OPTIONS[prev].to_string();
+                            }
+                            _ => {}
+                        },
+                        _ => {}
                     }
-                    4 => {
-                        // Sort by: cycle backward
-                        let current = self.config.settings.sort_by.as_str();
-                        let pos = SORT_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
-                        let prev = if pos == 0 { SORT_OPTIONS.len() - 1 } else { pos - 1 };
-                        self.config.settings.sort_by = SORT_OPTIONS[prev].to_string();
-                    }
-                    5 => {
-                        // Theme: cycle backward
-                        let current = self.config.settings.theme_preset.as_str();
-                        let pos = crate::config::THEME_PRESETS
-                            .iter()
-                            .position(|&s| s == current)
-                            .unwrap_or(0);
-                        let len = crate::config::THEME_PRESETS.len();
-                        let prev = if pos == 0 { len - 1 } else { pos - 1 };
-                        let prev_name = crate::config::THEME_PRESETS[prev];
-                        self.config.settings.theme_preset = prev_name.to_string();
-                        self.config.theme = crate::config::Theme::preset(prev_name);
-                    }
-                    6 => {
-                        // Border style: cycle backward
-                        const BORDER_OPTIONS: &[&str] = &["rounded", "single", "double", "dots", "dashes"];
-                        let current = self.config.theme.border_style.as_str();
-                        let pos = BORDER_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
-                        let len = BORDER_OPTIONS.len();
-                        let prev = if pos == 0 { len - 1 } else { pos - 1 };
-                        self.config.theme.border_style = BORDER_OPTIONS[prev].to_string();
-                    }
-                    7 => {
-                        // Corner style: cycle backward
-                        const CORNER_OPTIONS: &[&str] = &["rounded", "sharp", "plus"];
-                        let current = self.config.theme.corner_style.as_str();
-                        let pos = CORNER_OPTIONS.iter().position(|&s| s == current).unwrap_or(0);
-                        let len = CORNER_OPTIONS.len();
-                        let prev = if pos == 0 { len - 1 } else { pos - 1 };
-                        self.config.theme.corner_style = CORNER_OPTIONS[prev].to_string();
-                    }
-                    _ => {}
                 }
                 EventResult::Continue
             }
@@ -800,33 +860,46 @@ impl App {
                 if !cmd.is_empty() {
                     self.term_history.push(cmd.clone());
                     self.term_history_pos = None;
-                    // Run command in background thread
+                    self.term_scroll = 0;
+
                     let cwd = self.term_cwd.clone();
-                    let output = std::process::Command::new("sh")
-                        .args(["-c", &cmd])
-                        .current_dir(cwd.unwrap_or_else(|| std::path::PathBuf::from(".")))
-                        .output();
-                    match output {
-                        Ok(o) => {
-                            let stdout = String::from_utf8_lossy(&o.stdout).to_string();
-                            let stderr = String::from_utf8_lossy(&o.stderr).to_string();
-                            for line in stdout.lines() {
-                                self.term_output.push_back((0, line.to_string()));
+                    let tx = self.term_tx.clone();
+
+                    std::thread::spawn(move || {
+                        let shell = std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string());
+                        let child = std::process::Command::new(&shell)
+                            .args(["-c", &cmd])
+                            .current_dir(cwd.unwrap_or_else(|| std::path::PathBuf::from(".")))
+                            .stdout(std::process::Stdio::piped())
+                            .stderr(std::process::Stdio::piped())
+                            .spawn();
+
+                        match child {
+                            Ok(mut child) => {
+                                if let Some(out) = child.stdout.take() {
+                                    let t = tx.clone();
+                                    std::thread::spawn(move || {
+                                        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                                            if t.send((0, line)).is_err() { break; }
+                                        }
+                                    });
+                                }
+                                if let Some(err) = child.stderr.take() {
+                                    let t = tx.clone();
+                                    std::thread::spawn(move || {
+                                        for line in std::io::BufReader::new(err).lines().map_while(Result::ok) {
+                                            if t.send((1, line)).is_err() { break; }
+                                        }
+                                    });
+                                }
+                                let _ = child.wait();
                             }
-                            for line in stderr.lines() {
-                                self.term_output.push_back((1, line.to_string()));
-                            }
-                            // Cap at 1000 lines
-                            while self.term_output.len() > 1000 {
-                                self.term_output.pop_front();
+                            Err(e) => {
+                                let _ = tx.send((1, format!("Error: {}", e)));
                             }
                         }
-                        Err(e) => {
-                            self.term_output.push_back((1, format!("Error: {}", e)));
-                        }
-                    }
+                    });
                 }
-                self.term_scroll = 0;
                 self.term_input.clear();
                 EventResult::Continue
             }
@@ -1200,6 +1273,7 @@ impl App {
             }
             KeyCode::F(2) => {
                 self.settings_selection = 0;
+                self.settings_tab = 0;
                 self.mode = AppMode::Settings;
                 EventResult::Continue
             }

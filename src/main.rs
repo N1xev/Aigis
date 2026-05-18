@@ -97,6 +97,7 @@ fn run(
         app.poll_github();
         app.poll_task_logs();
         app.poll_ports();
+        app.poll_term_output();
         app.poll_exit_codes();
         terminal.draw(|f| ui::render(app, f))?;
 

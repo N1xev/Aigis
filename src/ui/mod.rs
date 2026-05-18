@@ -140,46 +140,50 @@ pub fn render(app: &App, frame: &mut Frame) {
 
 fn render_header(app: &App, area: Rect, frame: &mut Frame) {
     let theme = &app.config.theme;
-    let bg = Style::new().bg(theme.bg_color());
-    let width = area.width as usize;
-    let running_count = app.running_tasks.len();
+    let bg = Style::new().bg(Color::Indexed(236));
 
-    let mut spans: Vec<Span> = Vec::new();
+    let mut left_spans = vec![
+        Span::styled(
+            " Aigis ",
+            Style::new()
+                .fg(theme.accent_color())
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::styled("──", Style::new().fg(theme.muted_color())),
+        Span::styled(
+            format!(" {} projects ", app.projects.len()),
+            Style::new().fg(theme.muted_color()),
+        ),
+    ];
 
-    spans.push(Span::styled(
-        "▐ Aigis ▌",
-        Style::new()
-            .fg(theme.accent_color())
-            .add_modifier(Modifier::BOLD),
-    ));
-
-    let mut right_spans: Vec<Span> = Vec::new();
-    right_spans.push(Span::styled(
-        format!(" {} projects ", app.projects.len()),
-        Style::new().fg(theme.muted_color()),
-    ));
-    if running_count > 0 {
-        right_spans.push(Span::styled(
-            format!("{} running ", running_count),
+    let running = app.running_tasks.len();
+    if running > 0 {
+        left_spans.push(Span::styled("──", Style::new().fg(theme.muted_color())));
+        left_spans.push(Span::styled(
+            format!(" {} running ", running),
             Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
         ));
     }
+
+    let mut right_spans: Vec<Span> = Vec::new();
     if app.selection_mode {
         right_spans.push(Span::styled(
-            format!(" VISUAL {}/{} ", app.selected_projects.len(), app.filtered_indices.len()),
+            format!(
+                " VISUAL {}/{} ",
+                app.selected_projects.len(),
+                app.filtered_indices.len()
+            ),
             Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
         ));
     }
 
-    let left_w: usize = spans.iter().map(|s| s.content.chars().count()).sum();
+    let left_w: usize = left_spans.iter().map(|s| s.content.chars().count()).sum();
     let right_w: usize = right_spans.iter().map(|s| s.content.chars().count()).sum();
-    let filler_len = width.saturating_sub(left_w + right_w);
-    let filler = Span::styled(" ".repeat(filler_len), Style::new().fg(theme.muted_color()));
+    let fill_w = (area.width as usize).saturating_sub(left_w + right_w);
+    left_spans.push(Span::raw(" ".repeat(fill_w)));
+    left_spans.extend(right_spans);
 
-    spans.push(filler);
-    spans.extend(right_spans);
-
-    let line = Line::from(spans);
+    let line = Line::from(left_spans);
     let para = Paragraph::new(line).style(bg);
     frame.render_widget(para, area);
 }
