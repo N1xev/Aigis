@@ -1,10 +1,9 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use std::sync::mpsc;
 use std::time::SystemTime;
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use portable_pty::CommandBuilder;
 
 use crate::activity::CommitEvent;
 use crate::config::Config;
@@ -54,6 +53,7 @@ pub enum Action {
     StartTask(String),
     StopTask(String),
     RestartTask(String),
+    OpenTerminal,
     ActionsForSelected(Box<Action>),
 }
 
@@ -62,6 +62,7 @@ impl Action {
     pub fn is_background(&self) -> bool {
         match self {
             Action::ActionsForSelected(inner) => inner.is_background(),
+            Action::OpenTerminal => false,
             _ => matches!(self, Action::OpenEditor | Action::OpenShell | Action::OpenGitTool
                 | Action::StartTask(_) | Action::StopTask(_) | Action::RestartTask(_)
                 | Action::DockerLogs | Action::DockerRestart | Action::DockerStop
@@ -116,13 +117,10 @@ pub struct App {
     pub log_dashboard_tab: usize,
     pub history_dashboard_tab: usize,
     pub explorer_state: Option<crate::ui::file_explorer::ExploreState>,
-    pub term_output: VecDeque<(u8, String)>,
-    pub term_cwd: Option<std::path::PathBuf>,
-    pub term_scroll: usize,
-    pub term_tx: std::sync::mpsc::Sender<(u8, String)>,
-    pub term_rx: std::sync::mpsc::Receiver<(u8, String)>,
+    pub term_parser: Option<std::sync::Mutex<vt100::Parser>>,
     pub term_stdin: Option<Box<dyn std::io::Write + Send>>,
-    pub term_child: Option<Box<dyn portable_pty::Child + Send + Sync>>,
+    pub term_tx: Option<std::sync::mpsc::Sender<Vec<u8>>>,
+    pub term_rx: Option<std::sync::mpsc::Receiver<Vec<u8>>>,
 }
 
 impl App {
@@ -185,7 +183,6 @@ impl App {
         let (task_log_tx, task_log_rx) = mpsc::channel();
         let (port_tx, port_rx) = mpsc::channel();
         let (exit_code_tx, exit_code_rx) = mpsc::channel();
-        let (term_tx, term_rx) = std::sync::mpsc::channel();
 
         // Restore previously running tasks from state file
         let saved_tasks = crate::task::runner::load_active_tasks();
@@ -263,13 +260,10 @@ impl App {
             log_dashboard_tab: 0,
             history_dashboard_tab: 0,
             explorer_state: None,
-            term_output: VecDeque::new(),
-            term_cwd: None,
-            term_scroll: 0,
-            term_tx,
-            term_rx,
+            term_parser: None,
             term_stdin: None,
-            term_child: None,
+            term_tx: None,
+            term_rx: None,
         }
     }
 
@@ -333,16 +327,6 @@ impl App {
         }
     }
 
-    /// Drain streaming terminal output from background command threads.
-    pub fn poll_term_output(&mut self) {
-        while let Ok((stream, line)) = self.term_rx.try_recv() {
-            self.term_output.push_back((stream, line));
-            while self.term_output.len() > 1000 {
-                self.term_output.pop_front();
-            }
-        }
-    }
-
     /// Drain log lines from background task threads into the corresponding
     /// task instance log buffers. Should be called each frame.
     pub fn poll_task_logs(&mut self) {
@@ -354,6 +338,17 @@ impl App {
                         instance.log_buffer.pop_front();
                     }
                 }
+            }
+        }
+    }
+
+    pub fn poll_term_output(&mut self) {
+        if let Some(ref rx) = self.term_rx
+            && let Some(ref parser_lock) = self.term_parser
+            && let Ok(mut parser) = parser_lock.lock()
+        {
+            while let Ok(bytes) = rx.try_recv() {
+                parser.process(&bytes);
             }
         }
     }
@@ -402,9 +397,7 @@ impl App {
             return EventResult::Continue;
         }
 
-        // Ctrl+C quits — but NOT in terminal mode (forwarded to shell)
-        if self.mode != AppMode::Terminal
-            && key.code == KeyCode::Char('c')
+        if key.code == KeyCode::Char('c')
             && key.modifiers.contains(KeyModifiers::CONTROL)
         {
             return EventResult::Quit;
@@ -420,8 +413,8 @@ impl App {
             AppMode::History => self.handle_history_key(key),
             AppMode::Dashboard => self.handle_dashboard_key(key),
             AppMode::LogDashboard => self.handle_log_dashboard_key(key),
-            AppMode::Terminal => self.handle_terminal_key(key),
             AppMode::Explore => self.handle_explore_key(key),
+            AppMode::Terminal => self.handle_terminal_key(key),
             _ => self.handle_browse_key(key),
         }
     }
@@ -853,16 +846,14 @@ impl App {
 
     fn handle_terminal_key(&mut self, key: KeyEvent) -> EventResult {
         match key.code {
-            // Esc/q exits terminal mode and closes the PTY (kills the shell)
             KeyCode::Esc | KeyCode::Char('q') => {
-                self.term_stdin.take();
-                if let Some(mut child) = self.term_child.take() {
-                    let _ = child.kill();
-                }
+                self.term_parser = None;
+                self.term_stdin = None;
+                self.term_tx = None;
+                self.term_rx = None;
                 self.mode = AppMode::Browse;
                 EventResult::Continue
             }
-            // Forward Enter → newline
             KeyCode::Enter => {
                 if let Some(ref mut stdin) = self.term_stdin {
                     let _ = writeln!(stdin);
@@ -870,7 +861,6 @@ impl App {
                 }
                 EventResult::Continue
             }
-            // Forward Backspace → DEL (0x7f)
             KeyCode::Backspace => {
                 if let Some(ref mut stdin) = self.term_stdin {
                     let _ = write!(stdin, "\x7f");
@@ -878,7 +868,6 @@ impl App {
                 }
                 EventResult::Continue
             }
-            // Forward Tab
             KeyCode::Tab => {
                 if let Some(ref mut stdin) = self.term_stdin {
                     let _ = write!(stdin, "\t");
@@ -886,7 +875,6 @@ impl App {
                 }
                 EventResult::Continue
             }
-            // Ctrl+C → SIGINT (0x03)
             KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 if let Some(ref mut stdin) = self.term_stdin {
                     let _ = write!(stdin, "\x03");
@@ -894,7 +882,6 @@ impl App {
                 }
                 EventResult::Continue
             }
-            // Ctrl+D → EOF (0x04)
             KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 if let Some(ref mut stdin) = self.term_stdin {
                     let _ = write!(stdin, "\x04");
@@ -902,7 +889,6 @@ impl App {
                 }
                 EventResult::Continue
             }
-            // Ctrl+Z → suspend (0x1a)
             KeyCode::Char('z') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 if let Some(ref mut stdin) = self.term_stdin {
                     let _ = write!(stdin, "\x1a");
@@ -910,7 +896,6 @@ impl App {
                 }
                 EventResult::Continue
             }
-            // Other Ctrl+letter → control character
             KeyCode::Char(c) if key.modifiers.contains(KeyModifiers::CONTROL) => {
                 if let Some(ref mut stdin) = self.term_stdin {
                     let code = (c as u8) & 0x1f;
@@ -919,7 +904,6 @@ impl App {
                 }
                 EventResult::Continue
             }
-            // Regular character → write to PTY
             KeyCode::Char(c) => {
                 if let Some(ref mut stdin) = self.term_stdin {
                     let _ = write!(stdin, "{}", c);
@@ -927,7 +911,6 @@ impl App {
                 }
                 EventResult::Continue
             }
-            // Arrow keys → escape sequences
             KeyCode::Up => {
                 if let Some(ref mut stdin) = self.term_stdin {
                     let _ = write!(stdin, "\x1b[A");
@@ -991,13 +974,11 @@ impl App {
                 }
                 EventResult::Continue
             }
-            // Ignore other keys
             _ => EventResult::Continue,
         }
     }
 
     fn handle_explore_key(&mut self, key: KeyEvent) -> EventResult {
-        // If in search mode within explorer, handle search input first
         if let Some(ref mut state) = self.explorer_state
             && state.searching {
                 match key.code {
@@ -1297,60 +1278,39 @@ impl App {
                 EventResult::Continue
             }
             KeyCode::Char('`') => {
-                self.term_output.clear();
-                self.term_cwd = self.selected_project_key().map(|key| key.into());
                 let shell = std::env::var("SHELL").unwrap_or_else(|_| "bash".to_string());
-                let cwd = self.term_cwd.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
+                let cwd = self.selected_project_key().map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| std::path::PathBuf::from("."));
 
                 let pty_system = portable_pty::native_pty_system();
-                match pty_system.openpty(portable_pty::PtySize {
-                    rows: 24,
-                    cols: 80,
-                    pixel_width: 0,
-                    pixel_height: 0,
-                }) {
+                match pty_system.openpty(portable_pty::PtySize { rows: 24, cols: 80, pixel_width: 0, pixel_height: 0 }) {
                     Ok(pair) => {
-                        let mut cmd = CommandBuilder::new(&shell);
+                        let mut cmd = portable_pty::CommandBuilder::new(&shell);
                         cmd.cwd(cwd.as_os_str());
-                        match pair.slave.spawn_command(cmd) {
-                            Ok(child) => {
-                                self.term_child = Some(child);
-                            }
-                            Err(e) => {
-                                let _ = self.term_tx.send((1, format!("PTY spawn error: {}", e)));
-                            }
-                        }
+                        let _child = pair.slave.spawn_command(cmd);
 
-                        match pair.master.take_writer() {
-                            Ok(writer) => {
-                                self.term_stdin = Some(writer);
-                            }
-                            Err(e) => {
-                                let _ = self.term_tx.send((1, format!("PTY writer error: {}", e)));
-                            }
-                        }
+                        self.term_stdin = pair.master.take_writer().ok();
+
+                        let parser = vt100::Parser::new(24, 80, 0);
+                        self.term_parser = Some(std::sync::Mutex::new(parser));
+
+                        let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+                        self.term_tx = Some(tx.clone());
+                        self.term_rx = Some(rx);
 
                         if let Ok(reader) = pair.master.try_clone_reader() {
-                            let tx = self.term_tx.clone();
                             std::thread::spawn(move || {
                                 use std::io::Read;
                                 let mut buf = [0u8; 4096];
                                 let mut r: Box<dyn std::io::Read + Send> = reader;
                                 while let Ok(n) = r.read(&mut buf) {
                                     if n == 0 { break; }
-                                    // Strip ANSI escape sequences for clean display
-                                    let cleaned = strip_ansi_escapes::strip(&buf[..n]);
-                                    let text = String::from_utf8_lossy(&cleaned).to_string();
-                                    for line in text.split('\n') {
-                                        if tx.send((0, line.to_string())).is_err() { return; }
-                                    }
+                                    if tx.send(buf[..n].to_vec()).is_err() { break; }
                                 }
                             });
                         }
                     }
-                    Err(e) => {
-                        let _ = self.term_tx.send((1, format!("PTY error: {}", e)));
-                    }
+                    Err(_e) => {}
                 }
 
                 self.mode = AppMode::Terminal;

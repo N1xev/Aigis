@@ -94,8 +94,8 @@ fn run(
         app.poll_github();
         app.poll_task_logs();
         app.poll_ports();
-        app.poll_term_output();
         app.poll_exit_codes();
+        app.poll_term_output();
         terminal.draw(|f| ui::render(app, f))?;
 
         if crossterm::event::poll(Duration::from_millis(250))? {
@@ -527,6 +527,11 @@ fn dispatch_action(
                     }
                 }
             }
+        }
+        app::Action::OpenTerminal => {
+            let shell = std::env::var("SHELL").unwrap_or_else(|_| "bash".to_string());
+            let _ = std::process::Command::new(&shell)
+                .status();
         }
         app::Action::ActionsForSelected(inner) => {
             dispatch_action(inner, app);

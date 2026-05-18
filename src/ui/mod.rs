@@ -17,7 +17,6 @@ mod history_pane;
 mod log_overlay;
 pub mod file_explorer;
 mod settings_pane;
-mod terminal_pane;
 
 /// Render the application UI into the given frame.
 pub fn render(app: &App, frame: &mut Frame) {
@@ -123,11 +122,6 @@ pub fn render(app: &App, frame: &mut Frame) {
     // ── Log Dashboard overlay ───────────────────────────────
     if matches!(app.mode, crate::app::AppMode::LogDashboard) {
         log_overlay::render_log_dashboard(app, frame);
-    }
-
-    // ── Terminal overlay ──────────────────────────────────
-    if matches!(app.mode, crate::app::AppMode::Terminal) {
-        terminal_pane::render_terminal(app, frame);
     }
 
     // ── File explorer overlay ────────────────────────────

@@ -1,18 +1,13 @@
 use ratatui::{
-    layout::{Constraint, Layout, Rect},
-    style::{Color, Style},
-    text::{Line, Span},
-    widgets::{Block, Borders, Clear, Paragraph},
-    Frame,
+    layout::Rect, style::Style, text::{Line, Span},
+    widgets::{Clear, Paragraph}, Frame,
 };
 use crate::app::App;
 
-/// Render the embedded terminal overlay with real PTY output.
-/// The shell provides its own prompt — we just display the raw output.
 pub fn render_terminal(app: &App, frame: &mut Frame) {
     let area = frame.area();
-    let ow = (area.width as f32 * 0.85) as u16;
-    let oh = (area.height as f32 * 0.7) as u16;
+    let ow = (area.width as f32 * 0.9) as u16;
+    let oh = (area.height as f32 * 0.8) as u16;
     let overlay = Rect {
         x: (area.width - ow) / 2, y: (area.height - oh) / 2,
         width: ow, height: oh,
@@ -20,38 +15,46 @@ pub fn render_terminal(app: &App, frame: &mut Frame) {
     frame.render_widget(Clear, overlay);
     frame.render_widget(Paragraph::new("").style(Style::new().bg(app.config.theme.bg_color())), overlay);
 
-    // Single output area fills the entire overlay
-    let [output_area] = Layout::vertical([Constraint::Fill(1)]).areas(overlay);
+    if let Some(ref parser_lock) = app.term_parser {
+        if let Ok(parser) = parser_lock.lock() {
+            let screen = parser.screen();
+            let rows = screen.rows();
+            let mut lines: Vec<Line> = Vec::new();
 
-    // Output with scroll
-    let inner_h = (output_area.height as usize).saturating_sub(3); // -2 borders, -1 footer
-    let max_scroll = app.term_output.len().saturating_sub(inner_h);
-    let scroll = app.term_scroll.min(max_scroll);
+            for row in 0..rows {
+                let mut spans = Vec::new();
+                for col in 0..screen.cols() {
+                    if let Some(cell) = screen.cell(row, col) {
+                        let mut style = Style::default();
+                        let fg = cell.fgcolor();
+                        let bg = cell.bgcolor();
+                        if fg != vt100::Color::Default {
+                            style = style.fg(vt100_color_to_ratatui(fg));
+                        }
+                        if bg != vt100::Color::Default {
+                            style = style.bg(vt100_color_to_ratatui(bg));
+                        }
+                        if cell.bold() {
+                            style = style.add_modifier(ratatui::style::Modifier::BOLD);
+                        }
+                        spans.push(Span::styled(cell.contents().to_string(), style));
+                    } else {
+                        spans.push(Span::raw(" "));
+                    }
+                }
+                lines.push(Line::from(spans));
+            }
 
-    let mut out_lines: Vec<Line> = Vec::new();
-    for (stream, text) in app.term_output.iter().skip(scroll).take(inner_h) {
-        let color = match stream {
-            1 => Color::Red,
-            _ => app.config.theme.text_color(),
-        };
-        out_lines.push(Line::from(Span::styled(text, Style::new().fg(color))));
+            let para = Paragraph::new(lines);
+            frame.render_widget(para, overlay);
+        }
     }
+}
 
-    // Footer with scroll position
-    let total = app.term_output.len();
-    let visible = out_lines.len();
-    let footer_line = if total > 0 {
-        let end = scroll + visible;
-        format!(" Lines {}-{} of {} | Esc/q close ", scroll + 1, end, total)
-    } else {
-        " No output | Esc/q close ".to_string()
-    };
-    out_lines.push(Line::from(Span::styled(
-        footer_line,
-        Style::new().fg(app.config.theme.muted_color()),
-    )));
-
-    let out_para = Paragraph::new(out_lines)
-        .block(Block::default().borders(Borders::ALL).border_set(app.config.theme.border_set()).title(" Terminal "));
-    frame.render_widget(out_para, output_area);
+fn vt100_color_to_ratatui(c: vt100::Color) -> ratatui::style::Color {
+    match c {
+        vt100::Color::Default => ratatui::style::Color::Reset,
+        vt100::Color::Idx(i) => ratatui::style::Color::Indexed(i),
+        vt100::Color::Rgb(r, g, b) => ratatui::style::Color::Rgb(r, g, b),
+    }
 }
