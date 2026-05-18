@@ -1,5 +1,4 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io::BufRead;
 use std::sync::mpsc;
 use std::time::SystemTime;
 
@@ -927,22 +926,27 @@ impl App {
             KeyCode::Enter => {
                 if let Some(ref mut state) = self.explorer_state
                     && let Some(&entry_idx) = state.filtered_entries.get(state.selected)
-                        && let Some(entry) = state.entries.get(entry_idx) {
-                            if entry.is_dir {
-                                let dir_path = entry.path.clone();
-                                let depth = entry.depth + 1;
-                                state.load_children(Some(&dir_path), depth);
-                                state.open_dirs.insert(dir_path);
-                                state.update_filter();
-                            } else {
-                                let preview_lines = (|| -> std::io::Result<Vec<String>> {
-                                    let file = std::fs::File::open(&entry.path)?;
-                                    let reader = std::io::BufReader::new(file);
-                                    reader.lines().take(200).collect()
-                                })().unwrap_or_default();
-                                state.preview_lines = preview_lines;
-                            }
+                    && let Some(entry) = state.entries.get(entry_idx)
+                {
+                    if entry.is_dir {
+                        let dir_path = entry.path.clone();
+                        let dir_depth = entry.depth;
+                        if state.open_dirs.contains(&dir_path) {
+                            state.collapse_dir(&dir_path, dir_depth);
+                        } else {
+                            let depth = dir_depth + 1;
+                            state.load_children(Some(&dir_path), depth);
+                            state.open_dirs.insert(dir_path);
+                            state.update_filter();
                         }
+                    } else {
+                        let file = std::fs::File::open(&entry.path).ok();
+                        let reader = file.map(std::io::BufReader::new);
+                        state.preview_lines = reader.map(|r| {
+                            std::io::BufRead::lines(r).map_while(Result::ok).take(200).collect()
+                        }).unwrap_or_default();
+                    }
+                }
                 EventResult::Continue
             }
             KeyCode::Char('o') => {
@@ -983,6 +987,12 @@ impl App {
     }
 
     fn handle_browse_key(&mut self, key: KeyEvent) -> EventResult {
+        // ── Toggle selection mode with v ────────────────────
+        if key.code == KeyCode::Char('v') && !self.selection_mode {
+            self.selection_mode = true;
+            return EventResult::Continue;
+        }
+
         // ── Selection mode (visual mode) ────────────────────────
         if self.selection_mode {
             match key.code {

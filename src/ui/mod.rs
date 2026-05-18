@@ -355,8 +355,9 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
         spans.extend(btn("Ctrl+d", "dash"));
         spans.push(sep());
 
-        // ── Explore ──
+        // ── Explore & Terminal ──
         spans.extend(btn("e", "explore"));
+        spans.extend(btn("`", "term"));
         spans.push(sep());
 
         // ── Group 5: Help & Quit ──

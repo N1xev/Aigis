@@ -200,14 +200,16 @@ impl ExploreState {
         }
     }
 
+    pub fn collapse_dir(&mut self, dir: &std::path::Path, depth: usize) {
+        self.open_dirs.remove(dir);
+        self.entries.retain(|e| e.depth <= depth || !e.path.starts_with(dir));
+        self.update_filter();
+    }
+
     pub fn load_children(&mut self, dir: Option<&Path>, depth: usize) {
         let target = dir.unwrap_or(&self.root);
         if !target.is_dir() {
             return;
-        }
-
-        if dir.is_some() {
-            self.entries.retain(|e| e.depth != depth || !e.path.starts_with(target));
         }
 
         let mut new_entries: Vec<FileNode> = Vec::new();
@@ -231,7 +233,15 @@ impl ExploreState {
         if dir.is_none() {
             self.entries = new_entries;
         } else {
+            if let Some(parent) = dir {
+                self.entries.retain(|e| e.depth != depth || !e.path.starts_with(parent));
+            }
+            let insert_pos = self.entries.iter().rposition(|e| {
+                e.depth == depth.saturating_sub(1) && dir.is_some_and(|d| e.path == d)
+            }).map(|p| p + 1).unwrap_or(self.entries.len());
+            let tail = self.entries.split_off(insert_pos);
             self.entries.extend(new_entries);
+            self.entries.extend(tail);
         }
     }
 }

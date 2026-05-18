@@ -45,27 +45,55 @@ pub fn render_help(app: &App, frame: &mut Frame) {
         Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
     lines.push(Line::from(""));
-    lines.push(key_line(theme, "\u{2191} / \u{2193}", "Navigate between projects"));
-    lines.push(key_line(theme, "/", "Open search / filter"));
-    lines.push(key_line(theme, "Tab", "Toggle activity feed"));
-    lines.push(key_line(theme, "Esc", "Cancel search / close panel"));
+    lines.push(key_line(theme, "\u{2191} / \u{2193}", "Navigate projects"));
+    lines.push(key_line(theme, "\u{2190} / \u{2192}", "Navigate tasks"));
+    lines.push(key_line(theme, "Tab", "Cycle views: Browse \u{2192} Activity \u{2192} Dashboard"));
+    lines.push(key_line(theme, "Esc", "Cancel search / close overlay"));
+    lines.push(key_line(theme, "/", "Search / filter projects"));
     lines.push(Line::from(""));
 
     lines.push(Line::from(Span::styled(
-        " Actions ",
+        " Project Actions ",
         Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
     lines.push(Line::from(""));
-    lines.push(key_line(theme, "o/Enter", "Open project in editor"));
+    lines.push(key_line(theme, "o / Enter", "Open in editor"));
+    lines.push(key_line(theme, "Ctrl+o", "Open shell in project directory"));
+    lines.push(key_line(theme, "g", "Git log overlay"));
+    lines.push(key_line(theme, "L", "Open lazygit"));
+    lines.push(Line::from(""));
+
+    lines.push(Line::from(Span::styled(
+        " Task Actions ",
+        Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
+    )));
+    lines.push(Line::from(""));
     lines.push(key_line(theme, "s", "Start selected task"));
-    lines.push(key_line(theme, "S", "Stop running task"));
-    lines.push(key_line(theme, "r", "Restart running task"));
-    lines.push(key_line(theme, "Ctrl+o", "Open shell in project dir"));
-    lines.push(key_line(theme, "l", "Open log dashboard for project"));
-    lines.push(key_line(theme, "g", "Open git log overlay"));
-    lines.push(key_line(theme, "L", "Open lazygit (external)"));
-    lines.push(key_line(theme, "h", "Open task history for project"));
-    lines.push(key_line(theme, "F2", "Settings overlay"));
+    lines.push(key_line(theme, "S", "Stop selected task"));
+    lines.push(key_line(theme, "r", "Restart selected task"));
+    lines.push(key_line(theme, "l", "Open log dashboard (all tasks as tabs)"));
+    lines.push(key_line(theme, "h", "Open run history (all tasks as tabs)"));
+    lines.push(key_line(theme, "Ctrl+d", "Global dashboard (all running tasks)"));
+    lines.push(Line::from(""));
+
+    lines.push(Line::from(Span::styled(
+        " Features ",
+        Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
+    )));
+    lines.push(Line::from(""));
+    lines.push(key_line(theme, "e", "File explorer"));
+    lines.push(key_line(theme, "`", "Embedded terminal"));
+    lines.push(key_line(theme, "v", "Selection mode (multi-select)"));
+    lines.push(key_line(theme, "Space", "Toggle selection (in visual mode)"));
+    lines.push(Line::from(""));
+
+    lines.push(Line::from(Span::styled(
+        " Overlays ",
+        Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
+    )));
+    lines.push(Line::from(""));
+    lines.push(key_line(theme, "?", "Help"));
+    lines.push(key_line(theme, "F2", "Settings"));
     lines.push(Line::from(""));
 
     if integrations_avail {
@@ -74,9 +102,8 @@ pub fn render_help(app: &App, frame: &mut Frame) {
             Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
         )));
         lines.push(Line::from(""));
-        lines.push(key_line(theme, "Ctrl+d", "Open global dashboard"));
-        lines.push(key_line(theme, "Ctrl+t", "Attach / create tmux session"));
-        lines.push(key_line(theme, "Ctrl+k", "Kill tmux session"));
+        lines.push(key_line(theme, "Ctrl+t", "tmux attach / create"));
+        lines.push(key_line(theme, "Ctrl+k", "tmux kill"));
         lines.push(Line::from(""));
     }
 
@@ -85,8 +112,7 @@ pub fn render_help(app: &App, frame: &mut Frame) {
         Style::new().fg(theme.header_color()).add_modifier(Modifier::BOLD),
     )));
     lines.push(Line::from(""));
-    lines.push(key_line(theme, "q", "Quit Aigis"));
-    lines.push(key_line(theme, "?", "Toggle this help screen"));
+    lines.push(key_line(theme, "q", "Quit"));
     lines.push(key_line(theme, "Ctrl+c", "Force quit"));
     lines.push(Line::from(""));
 
