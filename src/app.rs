@@ -1338,7 +1338,9 @@ impl App {
                                 let mut r: Box<dyn std::io::Read + Send> = reader;
                                 while let Ok(n) = r.read(&mut buf) {
                                     if n == 0 { break; }
-                                    let text = String::from_utf8_lossy(&buf[..n]).to_string();
+                                    // Strip ANSI escape sequences for clean display
+                                    let cleaned = strip_ansi_escapes::strip(&buf[..n]);
+                                    let text = String::from_utf8_lossy(&cleaned).to_string();
                                     for line in text.split('\n') {
                                         if tx.send((0, line.to_string())).is_err() { return; }
                                     }
