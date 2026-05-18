@@ -66,10 +66,11 @@ pub enum TaskStatus {
 }
 
 /// A running or stopped instance of a task.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct TaskInstance {
     pub def: Arc<TaskDef>,
     pub pid: Option<u32>,
+    pub child: Option<std::process::Child>,
     pub status: TaskStatus,
     pub started_at: Option<SystemTime>,
     pub stopped_at: Option<SystemTime>,
@@ -88,6 +89,7 @@ impl TaskInstance {
         Self {
             def: Arc::new(def),
             pid: None,
+            child: None,
             status: TaskStatus::Idle,
             started_at: None,
             stopped_at: None,

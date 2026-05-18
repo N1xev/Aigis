@@ -162,15 +162,27 @@ fn run(
                             }
                         }
                         app::EventResult::Actions(actions) => {
-                            let needs_terminal = actions.iter().any(|a| !a.is_background());
-                            if needs_terminal {
-                                restore_terminal()?;
-                            }
-                            for action in &actions {
-                                dispatch_action(action, app);
-                            }
-                            if needs_terminal {
-                                reinit_terminal(terminal)?;
+                            if !app.selected_projects.is_empty() {
+                                let selected: Vec<usize> = app.selected_projects.iter().copied().collect();
+                                app.selected_projects.clear();
+                                let needs_terminal = actions.iter().any(|a| !a.is_background());
+                                if needs_terminal { restore_terminal()?; }
+                                for &real_idx in &selected {
+                                    if let Some(pos) = app.filtered_indices.iter().position(|&i| i == real_idx) {
+                                        let prev = app.selected_index;
+                                        app.selected_index = pos;
+                                        for action in &actions {
+                                            dispatch_action(action, app);
+                                        }
+                                        app.selected_index = prev;
+                                    }
+                                }
+                                if needs_terminal { reinit_terminal(terminal)?; }
+                            } else {
+                                let needs_terminal = actions.iter().any(|a| !a.is_background());
+                                if needs_terminal { restore_terminal()?; }
+                                for action in &actions { dispatch_action(action, app); }
+                                if needs_terminal { reinit_terminal(terminal)?; }
                             }
                         }
                     }

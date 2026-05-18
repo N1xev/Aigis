@@ -276,9 +276,26 @@ impl App {
         }
     }
 
-    /// Drain exit code messages from background task exit threads
-    /// into the corresponding task instance exit_code fields.
+    /// Detect naturally-exited children and update their task status.
     pub fn poll_exit_codes(&mut self) {
+        for instance in self.running_tasks.values_mut() {
+            if let Some(ref mut child) = instance.child
+                && let Ok(Some(status)) = child.try_wait()
+            {
+                let code = status.code();
+                instance.exit_code = code;
+                instance.status = match code {
+                    Some(0) => crate::task::TaskStatus::Stopped,
+                    Some(c) => crate::task::TaskStatus::Failed(c),
+                    None => crate::task::TaskStatus::Stopped,
+                };
+                instance.stopped_at = Some(std::time::SystemTime::now());
+                instance.pid = None;
+                instance.child = None;
+            }
+        }
+
+        // Also drain exit code channel (legacy path)
         if let Some(ref rx) = self.exit_code_rx {
             while let Ok((task_key, code)) = rx.try_recv() {
                 if let Some(instance) = self.running_tasks.get_mut(&task_key) {

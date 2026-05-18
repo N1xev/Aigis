@@ -17,7 +17,7 @@ pub fn start_task(
     task_key: &str,
     log_tx: mpsc::Sender<(String, u8, String)>,
     port_tx: PortTx,
-    exit_tx: mpsc::Sender<(String, Option<i32>)>,
+    _exit_tx: mpsc::Sender<(String, Option<i32>)>,
 ) -> std::io::Result<TaskInstance> {
     let parts: Vec<&str> = def.command.split_whitespace().collect();
     let program = parts.first().copied().unwrap_or(&def.command);
@@ -83,24 +83,10 @@ pub fn start_task(
         });
     }
 
-    // Exit code capture thread — sends exit code back via channel
-    let task_name = def.name.clone();
-    let ek = key.clone();
-    std::thread::spawn(move || {
-        let code = child.wait().ok().and_then(|s| s.code());
-        if let Some(c) = code {
-            if c != 0 {
-                notify_task_event(&task_name, &format!("Failed (exit code: {})", c));
-            } else {
-                notify_task_event(&task_name, "Completed successfully");
-            }
-        }
-        let _ = exit_tx.send((ek, code));
-    });
-
     Ok(TaskInstance {
         def: std::sync::Arc::new(def.clone()),
         pid: Some(pid),
+        child: Some(child),
         status: TaskStatus::Running,
         started_at: Some(started_at),
         stopped_at: None,
@@ -136,6 +122,10 @@ pub fn stop_task(instance: &mut TaskInstance) -> std::io::Result<()> {
                 .args(["-9", &pid.to_string()])
                 .status();
         }
+    }
+
+    if let Some(mut child) = instance.child.take() {
+        let _ = child.wait();
     }
 
     instance.status = TaskStatus::Stopped;
