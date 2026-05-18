@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 use std::sync::mpsc;
 use std::time::SystemTime;
 
@@ -123,6 +123,7 @@ pub struct App {
     pub term_scroll: usize,
     pub term_tx: std::sync::mpsc::Sender<(u8, String)>,
     pub term_rx: std::sync::mpsc::Receiver<(u8, String)>,
+    pub term_shell_stdin: Option<std::process::ChildStdin>,
 }
 
 impl App {
@@ -271,6 +272,7 @@ impl App {
             term_scroll: 0,
             term_tx,
             term_rx,
+            term_shell_stdin: None,
         }
     }
 
@@ -852,6 +854,7 @@ impl App {
     fn handle_terminal_key(&mut self, key: KeyEvent) -> EventResult {
         match key.code {
             KeyCode::Esc | KeyCode::Char('q') => {
+                self.term_shell_stdin.take();
                 self.mode = AppMode::Browse;
                 EventResult::Continue
             }
@@ -861,44 +864,13 @@ impl App {
                     self.term_history.push(cmd.clone());
                     self.term_history_pos = None;
                     self.term_scroll = 0;
+                    self.term_output.push_back((0, format!("$ {}", cmd)));
 
-                    let cwd = self.term_cwd.clone();
-                    let tx = self.term_tx.clone();
-
-                    std::thread::spawn(move || {
-                        let shell = std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string());
-                        let child = std::process::Command::new(&shell)
-                            .args(["-c", &cmd])
-                            .current_dir(cwd.unwrap_or_else(|| std::path::PathBuf::from(".")))
-                            .stdout(std::process::Stdio::piped())
-                            .stderr(std::process::Stdio::piped())
-                            .spawn();
-
-                        match child {
-                            Ok(mut child) => {
-                                if let Some(out) = child.stdout.take() {
-                                    let t = tx.clone();
-                                    std::thread::spawn(move || {
-                                        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
-                                            if t.send((0, line)).is_err() { break; }
-                                        }
-                                    });
-                                }
-                                if let Some(err) = child.stderr.take() {
-                                    let t = tx.clone();
-                                    std::thread::spawn(move || {
-                                        for line in std::io::BufReader::new(err).lines().map_while(Result::ok) {
-                                            if t.send((1, line)).is_err() { break; }
-                                        }
-                                    });
-                                }
-                                let _ = child.wait();
-                            }
-                            Err(e) => {
-                                let _ = tx.send((1, format!("Error: {}", e)));
-                            }
-                        }
-                    });
+                    // Write to persistent shell's stdin
+                    if let Some(ref mut stdin) = self.term_shell_stdin {
+                        let _ = writeln!(stdin, "{}", cmd);
+                        let _ = stdin.flush();
+                    }
                 }
                 self.term_input.clear();
                 EventResult::Continue
@@ -1250,6 +1222,43 @@ impl App {
                 self.term_input.clear();
                 self.term_cwd = self.selected_project_key().map(|key| key.into());
                 self.mode = AppMode::Terminal;
+
+                // Spawn a persistent shell
+                let shell = std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string());
+                let cwd = self.term_cwd.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
+                match std::process::Command::new(&shell)
+                    .current_dir(&cwd)
+                    .stdin(std::process::Stdio::piped())
+                    .stdout(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped())
+                    .spawn()
+                {
+                    Ok(mut child) => {
+                        self.term_shell_stdin = child.stdin.take();
+                        // stdout thread
+                        if let Some(out) = child.stdout.take() {
+                            let tx = self.term_tx.clone();
+                            std::thread::spawn(move || {
+                                for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                                    if tx.send((0, line)).is_err() { break; }
+                                }
+                            });
+                        }
+                        // stderr thread
+                        if let Some(err) = child.stderr.take() {
+                            let tx = self.term_tx.clone();
+                            std::thread::spawn(move || {
+                                for line in std::io::BufReader::new(err).lines().map_while(Result::ok) {
+                                    if tx.send((1, line)).is_err() { break; }
+                                }
+                            });
+                        }
+                    }
+                    Err(e) => {
+                        let _ = self.term_tx.send((1, format!("Failed to start shell: {}", e)));
+                    }
+                }
+
                 EventResult::Continue
             }
             KeyCode::Char('h') => {

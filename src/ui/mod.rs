@@ -1,6 +1,6 @@
 use ratatui::{
     layout::{Alignment, Constraint, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Clear, List, ListItem, Paragraph},
     Frame,
@@ -140,7 +140,7 @@ pub fn render(app: &App, frame: &mut Frame) {
 
 fn render_header(app: &App, area: Rect, frame: &mut Frame) {
     let theme = &app.config.theme;
-    let bg = Style::new().bg(Color::Indexed(236));
+    let bg = Style::new().bg(theme.bg_color());
 
     let mut left_spans = vec![
         Span::styled(
@@ -161,7 +161,7 @@ fn render_header(app: &App, area: Rect, frame: &mut Frame) {
         left_spans.push(Span::styled("──", Style::new().fg(theme.muted_color())));
         left_spans.push(Span::styled(
             format!(" {} running ", running),
-            Style::new().fg(Color::Green).add_modifier(Modifier::BOLD),
+            Style::new().fg(theme.accent_color()).add_modifier(Modifier::BOLD),
         ));
     }
 
@@ -173,7 +173,7 @@ fn render_header(app: &App, area: Rect, frame: &mut Frame) {
                 app.selected_projects.len(),
                 app.filtered_indices.len()
             ),
-            Style::new().fg(Color::Yellow).add_modifier(Modifier::BOLD),
+            Style::new().fg(theme.highlight_color()).add_modifier(Modifier::BOLD),
         ));
     }
 
