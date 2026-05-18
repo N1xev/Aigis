@@ -29,6 +29,27 @@ pub fn render_file_explorer(app: &App, frame: &mut Frame) {
             .areas(overlay);
 
     if let Some(ref state) = app.explorer_state {
+        // ── Search bar (when searching) ──────────────────────
+        let tree_display_area = if state.searching {
+            let [search_bar_area, tree_content_area] =
+                Layout::vertical([Constraint::Length(1), Constraint::Fill(1)])
+                    .areas(tree_area);
+            let search_text = if state.search_query.is_empty() {
+                "  Search: /".to_string()
+            } else {
+                format!("  Search: /{}", state.search_query)
+            };
+            let search_bar = Paragraph::new(search_text).style(
+                Style::new()
+                    .bg(app.config.theme.accent_color())
+                    .fg(app.config.theme.muted_color()),
+            );
+            frame.render_widget(search_bar, search_bar_area);
+            tree_content_area
+        } else {
+            tree_area
+        };
+
         let mut tree_lines: Vec<Line> = Vec::new();
         let indent = |depth: usize| "  ".repeat(depth);
         let project_path = &state.root;
@@ -47,8 +68,9 @@ pub fn render_file_explorer(app: &App, frame: &mut Frame) {
         )]));
         tree_lines.push(Line::from(""));
 
-        for (i, entry) in state.entries.iter().enumerate() {
-            let is_selected = i == state.selected;
+        for (display_idx, &entry_idx) in state.filtered_entries.iter().enumerate() {
+            let entry = &state.entries[entry_idx];
+            let is_selected = display_idx == state.selected;
             let prefix = if is_selected { ">" } else { " " };
             let style = if is_selected {
                 Style::new()
@@ -83,36 +105,38 @@ pub fn render_file_explorer(app: &App, frame: &mut Frame) {
                     .border_set(app.config.theme.border_set())
                     .title(" Files "),
             );
-        frame.render_widget(tree_para, tree_area);
+        frame.render_widget(tree_para, tree_display_area);
 
-        if let Some(entry) = state.entries.get(state.selected) {
-            if !entry.is_dir {
-                let preview_content = if state.preview_lines.is_empty() {
-                    vec![Line::from(Span::styled(
-                        "(empty or binary)",
-                        Style::new().fg(app.config.theme.muted_color()),
-                    ))]
-                } else {
-                    state
-                        .preview_lines
-                        .iter()
-                        .map(|l| {
-                            Line::from(Span::styled(
-                                l,
-                                Style::new().fg(app.config.theme.text_color()),
-                            ))
-                        })
-                        .collect()
-                };
-                let preview_para = Paragraph::new(preview_content)
-                    .block(
-                        Block::default()
-                            .borders(Borders::ALL)
-                            .border_set(app.config.theme.border_set())
-                            .title(" Preview "),
-                    )
-                    .wrap(Wrap { trim: false });
-                frame.render_widget(preview_para, preview_area);
+        if let Some(&entry_idx) = state.filtered_entries.get(state.selected) {
+            if let Some(entry) = state.entries.get(entry_idx) {
+                if !entry.is_dir {
+                    let preview_content = if state.preview_lines.is_empty() {
+                        vec![Line::from(Span::styled(
+                            "(empty or binary)",
+                            Style::new().fg(app.config.theme.muted_color()),
+                        ))]
+                    } else {
+                        state
+                            .preview_lines
+                            .iter()
+                            .map(|l| {
+                                Line::from(Span::styled(
+                                    l,
+                                    Style::new().fg(app.config.theme.text_color()),
+                                ))
+                            })
+                            .collect()
+                    };
+                    let preview_para = Paragraph::new(preview_content)
+                        .block(
+                            Block::default()
+                                .borders(Borders::ALL)
+                                .border_set(app.config.theme.border_set())
+                                .title(" Preview "),
+                        )
+                        .wrap(Wrap { trim: false });
+                    frame.render_widget(preview_para, preview_area);
+                }
             }
         }
     }
@@ -134,6 +158,9 @@ pub struct ExploreState {
     pub selected: usize,
     pub preview_lines: Vec<String>,
     pub preview_scroll: usize,
+    pub search_query: String,
+    pub filtered_entries: Vec<usize>,
+    pub searching: bool,
 }
 
 impl ExploreState {
@@ -145,9 +172,34 @@ impl ExploreState {
             selected: 0,
             preview_lines: vec![],
             preview_scroll: 0,
+            search_query: String::new(),
+            filtered_entries: vec![],
+            searching: false,
         };
         state.load_children(None, 0);
+        state.update_filter();
         state
+    }
+
+    pub fn update_filter(&mut self) {
+        if self.search_query.is_empty() {
+            self.filtered_entries = (0..self.entries.len()).collect();
+        } else {
+            let query = self.search_query.to_lowercase();
+            self.filtered_entries = self
+                .entries
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.name.to_lowercase().contains(&query))
+                .map(|(i, _)| i)
+                .collect();
+        }
+        // Clamp selected to filtered list
+        if self.filtered_entries.is_empty() {
+            self.selected = 0;
+        } else if self.selected >= self.filtered_entries.len() {
+            self.selected = self.filtered_entries.len() - 1;
+        }
     }
 
     pub fn load_children(&mut self, dir: Option<&Path>, depth: usize) {

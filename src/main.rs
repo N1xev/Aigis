@@ -30,6 +30,10 @@ struct Cli {
     /// Disable GitHub, Docker, and tmux integrations
     #[arg(long)]
     no_integrations: bool,
+
+    /// Restore previous session state
+    #[arg(long)]
+    restore: bool,
 }
 
 fn main() -> std::io::Result<()> {
@@ -54,6 +58,22 @@ fn main() -> std::io::Result<()> {
     let mut terminal = Terminal::new(CrosstermBackend::new(stdout()))?;
 
     let mut app = app::App::new(cfg, cli.no_integrations);
+
+    if cli.restore {
+        let session = session::load_session();
+        if !session.filtered_indices.is_empty() {
+            app.filtered_indices = session.filtered_indices;
+        }
+        if session.selected_index < app.filtered_indices.len() {
+            app.selected_index = session.selected_index;
+        }
+        if !session.search_query.is_empty() {
+            app.search_query = session.search_query;
+            app.update_filter();
+        }
+        app.task_selected_index = session.task_selected_index;
+    }
+
     let result = run(&mut terminal, &mut app);
 
     restore_terminal()?;
@@ -98,12 +118,35 @@ fn run(
                         }
                         app::EventResult::Continue => {}
                         app::EventResult::Action(action) => {
-                            if action.is_background() {
-                                dispatch_action(&action, app);
-                            } else {
-                                restore_terminal()?;
-                                dispatch_action(&action, app);
-                                reinit_terminal(terminal)?;
+                            match &action {
+                                app::Action::ActionsForSelected(inner) => {
+                                    let selected: Vec<usize> = app.selected_projects.iter().copied().collect();
+                                    let needs_terminal = !inner.is_background();
+                                    if needs_terminal {
+                                        restore_terminal()?;
+                                    }
+                                    for &real_idx in &selected {
+                                        if let Some(pos) = app.filtered_indices.iter().position(|&i| i == real_idx) {
+                                            let prev = app.selected_index;
+                                            app.selected_index = pos;
+                                            dispatch_action(inner, app);
+                                            app.selected_index = prev;
+                                        }
+                                    }
+                                    if needs_terminal {
+                                        reinit_terminal(terminal)?;
+                                    }
+                                    app.selected_projects.clear();
+                                }
+                                _ => {
+                                    if action.is_background() {
+                                        dispatch_action(&action, app);
+                                    } else {
+                                        restore_terminal()?;
+                                        dispatch_action(&action, app);
+                                        reinit_terminal(terminal)?;
+                                    }
+                                }
                             }
                         }
                         app::EventResult::Actions(actions) => {
@@ -344,6 +387,12 @@ fn dispatch_action(
         app::Action::OpenGitTool => {
             actions::open_git_tool(&path)
         }
+        app::Action::OpenFile(path) => {
+            let editor = std::env::var("EDITOR").unwrap_or_else(|_| "nvim".to_string());
+            let _ = std::process::Command::new(&editor)
+                .arg(path)
+                .status();
+        }
         app::Action::DockerLogs => {
             let containers = docker::get_containers_for_project(&path, &app.containers);
             if let Some(c) = containers.first() {
@@ -459,6 +508,9 @@ fn dispatch_action(
                     }
                 }
             }
+        }
+        app::Action::ActionsForSelected(inner) => {
+            dispatch_action(inner, app);
         }
     }
 }

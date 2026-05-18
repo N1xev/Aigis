@@ -42,6 +42,7 @@ pub enum Action {
     OpenEditor,
     OpenShell,
     OpenGitTool,
+    OpenFile(std::path::PathBuf),
     DockerLogs,
     DockerRestart,
     DockerStop,
@@ -50,14 +51,19 @@ pub enum Action {
     StartTask(String),
     StopTask(String),
     RestartTask(String),
+    ActionsForSelected(Box<Action>),
 }
 
 impl Action {
     /// Returns true if this action can run WITHOUT suspending the TUI.
     pub fn is_background(&self) -> bool {
-        matches!(self, Action::StartTask(_) | Action::StopTask(_) | Action::RestartTask(_)
-            | Action::DockerLogs | Action::DockerRestart | Action::DockerStop
-            | Action::TmuxAttach | Action::TmuxKill)
+        match self {
+            Action::ActionsForSelected(inner) => inner.is_background(),
+            _ => matches!(self, Action::OpenEditor | Action::OpenShell | Action::OpenGitTool
+                | Action::StartTask(_) | Action::StopTask(_) | Action::RestartTask(_)
+                | Action::DockerLogs | Action::DockerRestart | Action::DockerStop
+                | Action::TmuxAttach | Action::TmuxKill),
+        }
     }
 }
 
@@ -108,6 +114,7 @@ pub struct App {
     pub term_history: Vec<String>,
     pub term_history_pos: Option<usize>,
     pub term_cwd: Option<std::path::PathBuf>,
+    pub term_scroll: usize,
 }
 
 impl App {
@@ -247,6 +254,7 @@ impl App {
             term_history: Vec::new(),
             term_history_pos: None,
             term_cwd: None,
+            term_scroll: 0,
         }
     }
 
@@ -771,6 +779,7 @@ impl App {
                         }
                     }
                 }
+                self.term_scroll = 0;
                 self.term_input.clear();
                 EventResult::Continue
             }
@@ -805,11 +814,48 @@ impl App {
                 }
                 EventResult::Continue
             }
+            KeyCode::PageUp => {
+                self.term_scroll = self.term_scroll.saturating_add(10);
+                EventResult::Continue
+            }
+            KeyCode::PageDown => {
+                self.term_scroll = self.term_scroll.saturating_sub(10);
+                EventResult::Continue
+            }
             _ => EventResult::Continue,
         }
     }
 
     fn handle_explore_key(&mut self, key: KeyEvent) -> EventResult {
+        // If in search mode within explorer, handle search input first
+        if let Some(ref mut state) = self.explorer_state {
+            if state.searching {
+                match key.code {
+                    KeyCode::Esc => {
+                        state.searching = false;
+                        state.search_query.clear();
+                        state.update_filter();
+                        return EventResult::Continue;
+                    }
+                    KeyCode::Enter => {
+                        state.searching = false;
+                        return EventResult::Continue;
+                    }
+                    KeyCode::Backspace => {
+                        state.search_query.pop();
+                        state.update_filter();
+                        return EventResult::Continue;
+                    }
+                    KeyCode::Char(c) => {
+                        state.search_query.push(c);
+                        state.update_filter();
+                        return EventResult::Continue;
+                    }
+                    _ => return EventResult::Continue,
+                }
+            }
+        }
+
         match key.code {
             KeyCode::Esc | KeyCode::Char('q') => {
                 self.explorer_state = None;
@@ -824,10 +870,51 @@ impl App {
             }
             KeyCode::Down => {
                 if let Some(ref mut state) = self.explorer_state {
-                    let count = state.entries.len();
+                    let count = state.filtered_entries.len();
                     if count > 0 {
                         state.selected = (state.selected + 1).min(count - 1);
                     }
+                }
+                EventResult::Continue
+            }
+            KeyCode::Enter => {
+                if let Some(ref mut state) = self.explorer_state {
+                    if let Some(&entry_idx) = state.filtered_entries.get(state.selected) {
+                        if let Some(entry) = state.entries.get(entry_idx) {
+                            if entry.is_dir {
+                                let dir_path = entry.path.clone();
+                                let depth = entry.depth + 1;
+                                state.load_children(Some(&dir_path), depth);
+                                state.open_dirs.insert(dir_path);
+                                state.update_filter();
+                            } else {
+                                let content =
+                                    std::fs::read_to_string(&entry.path).unwrap_or_default();
+                                state.preview_lines =
+                                    content.lines().take(200).map(|l| l.to_string()).collect();
+                            }
+                        }
+                    }
+                }
+                EventResult::Continue
+            }
+            KeyCode::Char('o') => {
+                if let Some(ref state) = self.explorer_state {
+                    if let Some(&entry_idx) = state.filtered_entries.get(state.selected) {
+                        if let Some(entry) = state.entries.get(entry_idx) {
+                            if !entry.is_dir {
+                                let path = entry.path.clone();
+                                return EventResult::Action(Action::OpenFile(path));
+                            }
+                        }
+                    }
+                }
+                EventResult::Continue
+            }
+            KeyCode::Char('/') => {
+                if let Some(ref mut state) = self.explorer_state {
+                    state.searching = true;
+                    state.search_query.clear();
                 }
                 EventResult::Continue
             }
@@ -870,6 +957,50 @@ impl App {
                         }
                     }
                     return EventResult::Continue;
+                }
+                // ── Bulk actions across all selected projects ──
+                KeyCode::Char('o') | KeyCode::Enter if !self.selected_projects.is_empty() => {
+                    self.selection_mode = false;
+                    return EventResult::Action(Action::OpenEditor);
+                }
+                KeyCode::Char('s') if !self.selected_projects.is_empty() => {
+                    if self.filtered_indices.is_empty() { return EventResult::Continue; }
+                    let task_name = {
+                        if let Some(key) = self.selected_project_key()
+                            && let Some(tasks) = self.project_tasks.get(&key)
+                            && self.task_selected_index < tasks.len()
+                        {
+                            tasks[self.task_selected_index].name.clone()
+                        } else { return EventResult::Continue; }
+                    };
+                    self.selection_mode = false;
+                    return EventResult::Action(Action::StartTask(task_name));
+                }
+                KeyCode::Char('S') if !self.selected_projects.is_empty() => {
+                    if self.filtered_indices.is_empty() { return EventResult::Continue; }
+                    let task_name = {
+                        if let Some(key) = self.selected_project_key()
+                            && let Some(tasks) = self.project_tasks.get(&key)
+                            && self.task_selected_index < tasks.len()
+                        {
+                            tasks[self.task_selected_index].name.clone()
+                        } else { return EventResult::Continue; }
+                    };
+                    self.selection_mode = false;
+                    return EventResult::Action(Action::StopTask(task_name));
+                }
+                KeyCode::Char('r') if !self.selected_projects.is_empty() => {
+                    if self.filtered_indices.is_empty() { return EventResult::Continue; }
+                    let task_name = {
+                        if let Some(key) = self.selected_project_key()
+                            && let Some(tasks) = self.project_tasks.get(&key)
+                            && self.task_selected_index < tasks.len()
+                        {
+                            tasks[self.task_selected_index].name.clone()
+                        } else { return EventResult::Continue; }
+                    };
+                    self.selection_mode = false;
+                    return EventResult::Action(Action::RestartTask(task_name));
                 }
                 _ => {
                     self.selection_mode = false;
