@@ -1,6 +1,6 @@
 use ratatui::{
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Clear, Paragraph},
     Frame,
@@ -21,7 +21,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     };
 
     frame.render_widget(Clear, overlay);
-    frame.render_widget(Paragraph::new("").style(Style::new().bg(Color::Indexed(235))), overlay);
+    frame.render_widget(Paragraph::new("").style(Style::new().bg(app.config.theme.bg_color())), overlay);
 
     let mut lines: Vec<Line> = Vec::new();
     let theme = &app.config.theme;
@@ -49,7 +49,7 @@ pub fn render_settings(app: &App, frame: &mut Frame) {
     for (i, (label, enabled)) in toggles.iter().enumerate() {
         let selected = app.settings_selection == i;
         let marker = if *enabled { "[x]" } else { "[ ]" };
-        let marker_color = if *enabled { Color::Green } else { theme.muted_color() };
+        let marker_color = if *enabled { theme.accent_color() } else { theme.muted_color() };
         let prefix = if selected { " ▸" } else { "  " };
 
         let mut spans = vec![

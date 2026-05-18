@@ -32,7 +32,7 @@ pub fn render_git_log(
     };
 
     frame.render_widget(Clear, overlay);
-    frame.render_widget(Paragraph::new("").style(Style::new().bg(Color::Indexed(235))), overlay);
+    frame.render_widget(Paragraph::new("").style(Style::new().bg(theme.bg_color())), overlay);
 
     let inner_h = (overlay_h.saturating_sub(2)) as usize;
 

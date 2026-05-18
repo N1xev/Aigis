@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::io::BufRead;
 use std::sync::mpsc;
 use std::time::SystemTime;
 
@@ -101,6 +102,8 @@ pub struct App {
     pub task_log_tx: Option<mpsc::Sender<(String, u8, String)>>,
     pub port_rx: Option<mpsc::Receiver<(String, u16)>>,
     pub port_tx: Option<mpsc::Sender<(String, u16)>>,
+    pub exit_code_rx: Option<mpsc::Receiver<(String, Option<i32>)>>,
+    pub exit_code_tx: Option<mpsc::Sender<(String, Option<i32>)>>,
     pub log_viewing_task: Option<String>,
     pub log_viewing_project: Option<String>,
     pub log_scroll: usize,
@@ -177,6 +180,7 @@ impl App {
 
         let (task_log_tx, task_log_rx) = mpsc::channel();
         let (port_tx, port_rx) = mpsc::channel();
+        let (exit_code_tx, exit_code_rx) = mpsc::channel();
 
         // Restore previously running tasks from state file
         let saved_tasks = crate::task::runner::load_active_tasks();
@@ -241,6 +245,8 @@ impl App {
             task_log_tx: Some(task_log_tx),
             port_rx: Some(port_rx),
             port_tx: Some(port_tx),
+            exit_code_rx: Some(exit_code_rx),
+            exit_code_tx: Some(exit_code_tx),
             log_viewing_task: None,
             log_viewing_project: None,
             log_scroll: 0,
@@ -267,6 +273,26 @@ impl App {
             self.projects[index].github_info = info;
             self.github_completed[index] = true;
             self.github_pending = self.github_pending.saturating_sub(1);
+        }
+    }
+
+    /// Drain exit code messages from background task exit threads
+    /// into the corresponding task instance exit_code fields.
+    pub fn poll_exit_codes(&mut self) {
+        if let Some(ref rx) = self.exit_code_rx {
+            while let Ok((task_key, code)) = rx.try_recv() {
+                if let Some(instance) = self.running_tasks.get_mut(&task_key) {
+                    instance.exit_code = code;
+                    if let Some(c) = code {
+                        instance.status = if c == 0 {
+                            crate::task::TaskStatus::Stopped
+                        } else {
+                            crate::task::TaskStatus::Failed(c)
+                        };
+                    }
+                    instance.stopped_at = Some(std::time::SystemTime::now());
+                }
+            }
         }
     }
 
@@ -705,6 +731,10 @@ impl App {
     fn handle_log_dashboard_key(&mut self, key: KeyEvent) -> EventResult {
         match key.code {
             KeyCode::Esc | KeyCode::Char('q') => {
+                self.log_viewing_project = None;
+                self.log_viewing_task = None;
+                self.log_scroll = 0;
+                self.log_follow = true;
                 self.mode = AppMode::Browse;
                 EventResult::Continue
             }
@@ -888,10 +918,12 @@ impl App {
                                 state.open_dirs.insert(dir_path);
                                 state.update_filter();
                             } else {
-                                let content =
-                                    std::fs::read_to_string(&entry.path).unwrap_or_default();
-                                state.preview_lines =
-                                    content.lines().take(200).map(|l| l.to_string()).collect();
+                                let preview_lines = (|| -> std::io::Result<Vec<String>> {
+                                    let file = std::fs::File::open(&entry.path)?;
+                                    let reader = std::io::BufReader::new(file);
+                                    reader.lines().take(200).collect()
+                                })().unwrap_or_default();
+                                state.preview_lines = preview_lines;
                             }
                         }
                 EventResult::Continue
@@ -956,7 +988,7 @@ impl App {
                 // ── Bulk actions across all selected projects ──
                 KeyCode::Char('o') | KeyCode::Enter if !self.selected_projects.is_empty() => {
                     self.selection_mode = false;
-                    return EventResult::Actions(vec![Action::OpenEditor; self.selected_projects.len()]);
+                    return EventResult::Action(Action::ActionsForSelected(Box::new(Action::OpenEditor)));
                 }
                 KeyCode::Char('s') if !self.selected_projects.is_empty() => {
                     self.selection_mode = false;
@@ -1090,8 +1122,10 @@ impl App {
                 }
                 if let Some(proj_key) = self.selected_project_key() {
                     self.log_viewing_project = Some(proj_key);
+                    self.log_viewing_task = None;
                     self.log_dashboard_tab = 0;
                     self.log_scroll = 0;
+                    self.log_follow = true;
                     self.mode = AppMode::LogDashboard;
                 }
                 EventResult::Continue

@@ -140,7 +140,7 @@ pub fn render(app: &App, frame: &mut Frame) {
 
 fn render_header(app: &App, area: Rect, frame: &mut Frame) {
     let theme = &app.config.theme;
-    let bg = Style::new().bg(Color::Indexed(236));
+    let bg = Style::new().bg(theme.bg_color());
     let width = area.width as usize;
     let running_count = app.running_tasks.len();
 
@@ -291,7 +291,7 @@ fn render_status(app: &App, has_search: bool, area: Rect, frame: &mut Frame) {
     let theme = &app.config.theme;
     let is_activity = matches!(app.mode, crate::app::AppMode::Activity);
     let is_dashboard = matches!(app.mode, crate::app::AppMode::Dashboard);
-    let bg = Style::new().bg(Color::Indexed(236));
+    let bg = Style::new().bg(theme.bg_color());
 
     let key = |k: &str| -> Span<'static> {
         Span::styled(

@@ -1,6 +1,6 @@
 use ratatui::{
     layout::{Alignment, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Clear, Paragraph},
     Frame,
@@ -26,7 +26,7 @@ pub fn render_help(app: &App, frame: &mut Frame) {
     };
 
     frame.render_widget(Clear, overlay);
-    frame.render_widget(Paragraph::new("").style(Style::new().bg(Color::Indexed(235))), overlay);
+    frame.render_widget(Paragraph::new("").style(Style::new().bg(theme.bg_color())), overlay);
 
     let integrations_avail = !app.no_integrations;
 

@@ -21,7 +21,7 @@ pub fn render_history(app: &App, frame: &mut Frame) {
     let theme = &app.config.theme;
 
     frame.render_widget(Clear, overlay);
-    frame.render_widget(Paragraph::new("").style(Style::new().bg(Color::Indexed(235))), overlay);
+    frame.render_widget(Paragraph::new("").style(Style::new().bg(theme.bg_color())), overlay);
 
     // Collect all tasks with history for the current project
     let proj_key = app.log_viewing_project.as_deref().unwrap_or("");
@@ -159,7 +159,7 @@ pub fn render_history(app: &App, frame: &mut Frame) {
                 "completed" => ("✓", Color::Green),
                 "failed" => ("✗", Color::Red),
                 "killed" => ("■", Color::Yellow),
-                _ => ("?", Color::DarkGray),
+                _ => ("?", theme.muted_color()),
             };
 
             let prefix = if is_selected { " ▸" } else { "  " };
@@ -230,7 +230,7 @@ pub fn render_history(app: &App, frame: &mut Frame) {
                     _ => theme.text_color(),
                 };
                 right_lines.push(Line::from(vec![
-                    Span::styled(format!("[{}]", time), Style::new().fg(Color::DarkGray)),
+                    Span::styled(format!("[{}]", time), Style::new().fg(theme.muted_color())),
                     Span::styled(format!(" {}", text), Style::new().fg(color)),
                 ]));
             }

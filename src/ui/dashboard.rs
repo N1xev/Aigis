@@ -2,7 +2,7 @@ use ratatui::{
     layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph},
+    widgets::{Block, Borders, Paragraph, Wrap},
     Frame,
 };
 use crate::app::App;
@@ -53,7 +53,7 @@ pub fn render_dashboard(app: &App, area: Rect, frame: &mut Frame) {
         }
         entries.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)));
 
-        let zebra_bg = Style::new().bg(Color::Indexed(236));
+        let zebra_bg = Style::new().bg(theme.bg_color());
         for (idx, (proj, task, status, uptime, port)) in entries.iter().enumerate() {
             let sc = if status == "Running" { Color::Green }
                 else if status == "Failed" || status == "Crashing" { Color::Red }
@@ -79,6 +79,6 @@ pub fn render_dashboard(app: &App, area: Rect, frame: &mut Frame) {
         format!(" {} running  |  [Tab] back  [s]top  [r]estart  [q] quit", running_count),
         Style::new().fg(theme.muted_color()),
     )));
-    let para = Paragraph::new(lines);
+    let para = Paragraph::new(lines).wrap(Wrap { trim: false });
     frame.render_widget(para, inner);
 }

@@ -1,6 +1,6 @@
 use ratatui::{
     layout::{Constraint, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Borders, Clear, Paragraph, Wrap},
     Frame,
@@ -20,7 +20,7 @@ pub fn render_file_explorer(app: &App, frame: &mut Frame) {
     };
     frame.render_widget(Clear, overlay);
     frame.render_widget(
-        Paragraph::new("").style(Style::new().bg(Color::Indexed(235))),
+        Paragraph::new("").style(Style::new().bg(app.config.theme.bg_color())),
         overlay,
     );
 

@@ -26,7 +26,7 @@ pub fn render_log_overlay(app: &App, frame: &mut Frame, scroll: usize, follow: b
         height: oh,
     };
     frame.render_widget(Clear, overlay);
-    frame.render_widget(Paragraph::new("").style(Style::new().bg(Color::Indexed(235))), overlay);
+    frame.render_widget(Paragraph::new("").style(Style::new().bg(theme.bg_color())), overlay);
 
     // Build title bar text: task name + status + uptime
     let title_bar_text = if let Some(ref proj_name) = app.log_viewing_project {
@@ -112,7 +112,7 @@ pub fn render_log_overlay(app: &App, frame: &mut Frame, scroll: usize, follow: b
                     lines.push(Line::from(vec![
                         Span::styled(
                             format!("{:>width$} \u{2502} ", line_num, width = digit_w),
-                            Style::new().fg(Color::DarkGray),
+                            Style::new().fg(theme.muted_color()),
                         ),
                         Span::styled(text, Style::new().fg(color)),
                     ]));
@@ -184,7 +184,7 @@ pub fn render_log_dashboard(app: &App, frame: &mut Frame) {
         height: oh,
     };
     frame.render_widget(Clear, overlay);
-    frame.render_widget(Paragraph::new("").style(Style::new().bg(Color::Indexed(235))), overlay);
+    frame.render_widget(Paragraph::new("").style(Style::new().bg(theme.bg_color())), overlay);
 
     // Collect running task keys for the current project
     let mut running_keys: Vec<String> = Vec::new();
@@ -287,16 +287,16 @@ pub fn render_log_dashboard(app: &App, frame: &mut Frame) {
                     _ => theme.text_color(),
                 };
                 lines.push(Line::from(vec![
-                    Span::styled(
-                        format!("{:>width$} \u{2502} ", line_num, width = digit_w),
-                        Style::new().fg(Color::DarkGray),
-                    ),
-                    Span::styled(text, Style::new().fg(color)),
-                ]));
-            }
-        } else {
-            lines.push(Line::from(Span::styled(
-                " Task no longer running",
+                        Span::styled(
+                            format!("{:>width$} \u{2502} ", line_num, width = digit_w),
+                            Style::new().fg(theme.muted_color()),
+                        ),
+                        Span::styled(text, Style::new().fg(color)),
+                    ]));
+                }
+            } else {
+                lines.push(Line::from(Span::styled(
+                    " Task no longer running",
                 Style::new().fg(theme.muted_color()),
             )));
         }

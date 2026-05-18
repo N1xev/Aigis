@@ -71,7 +71,7 @@ fn render_project_info(app: &App, project: &crate::project::Project, git_status:
 
     // GitHub
     if let Some(ref gh) = project.github_info {
-        let pr_color = if gh.pr_count.unwrap_or(0) > 0 { Color::Magenta } else { theme.muted_color() };
+        let pr_color = if gh.pr_count.unwrap_or(0) > 0 { theme.accent_color() } else { theme.muted_color() };
         let (ci_icon, ci_color) = match &gh.ci_status {
             Some(CiStatus::Success) => ("✓", Color::Green),
             Some(CiStatus::Failure) => ("✗", Color::Red),
@@ -173,9 +173,9 @@ fn render_task_list(app: &App, project: &crate::project::Project, area: Rect, fr
                             crate::task::TaskStatus::Failed(_) => (" ✗ FAILED", Color::Red),
                             crate::task::TaskStatus::Stopped => (" ■ STOPPED", Color::Yellow),
                             crate::task::TaskStatus::Crashing => (" ⚠ CRASHING", Color::Red),
-                            crate::task::TaskStatus::Idle => (" ○ idle", Color::DarkGray),
+                            crate::task::TaskStatus::Idle => (" ○ idle", theme.muted_color()),
                         },
-                        None => (" ○ idle", Color::DarkGray),
+                        None => (" ○ idle", theme.muted_color()),
                     };
                     let is_selected = *i == selected;
                     let prefix = if is_selected { "▸" } else { " " };
@@ -208,6 +208,6 @@ fn render_task_list(app: &App, project: &crate::project::Project, area: Rect, fr
         }
     }
 
-    let para = Paragraph::new(task_lines);
+    let para = Paragraph::new(task_lines).wrap(Wrap { trim: false });
     frame.render_widget(para, inner);
 }

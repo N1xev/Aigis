@@ -17,6 +17,7 @@ pub fn start_task(
     task_key: &str,
     log_tx: mpsc::Sender<(String, u8, String)>,
     port_tx: PortTx,
+    exit_tx: mpsc::Sender<(String, Option<i32>)>,
 ) -> std::io::Result<TaskInstance> {
     let parts: Vec<&str> = def.command.split_whitespace().collect();
     let program = parts.first().copied().unwrap_or(&def.command);
@@ -82,18 +83,19 @@ pub fn start_task(
         });
     }
 
-    // Exit code capture thread
+    // Exit code capture thread — sends exit code back via channel
     let task_name = def.name.clone();
+    let ek = key.clone();
     std::thread::spawn(move || {
-        if let Ok(status) = child.wait()
-            && let Some(code) = status.code()
-        {
-            if code != 0 {
-                notify_task_event(&task_name, &format!("Failed (exit code: {})", code));
+        let code = child.wait().ok().and_then(|s| s.code());
+        if let Some(c) = code {
+            if c != 0 {
+                notify_task_event(&task_name, &format!("Failed (exit code: {})", c));
             } else {
                 notify_task_event(&task_name, "Completed successfully");
             }
         }
+        let _ = exit_tx.send((ek, code));
     });
 
     Ok(TaskInstance {
@@ -150,11 +152,12 @@ pub fn restart_task(
     task_key: &str,
     log_tx: mpsc::Sender<(String, u8, String)>,
     port_tx: PortTx,
+    exit_tx: mpsc::Sender<(String, Option<i32>)>,
 ) -> std::io::Result<()> {
     if instance.pid.is_some() {
         stop_task(instance)?;
     }
-    *instance = start_task(def, project_path, task_key, log_tx, port_tx)?;
+    *instance = start_task(def, project_path, task_key, log_tx, port_tx, exit_tx)?;
     Ok(())
 }
 
@@ -163,19 +166,27 @@ pub fn restart_task(
 pub fn check_auto_restarts(
     running_tasks: &HashMap<String, TaskInstance>,
 ) -> Vec<(String, TaskDef)> {
-    let to_restart = Vec::new();
+    let mut to_restart = Vec::new();
     let now = SystemTime::now();
-    let Ok(now_secs) = now.duration_since(SystemTime::UNIX_EPOCH) else {
-        return to_restart;
-    };
-    let _now_secs = now_secs.as_secs();
 
-    for instance in running_tasks.values() {
-        if instance.status == TaskStatus::Crashing {
-            continue;
-        }
+    for (task_key, instance) in running_tasks {
         if !instance.def.auto_restart {
             continue;
+        }
+        match instance.status {
+            TaskStatus::Failed(_) | TaskStatus::Stopped | TaskStatus::Crashing => {
+                if let Some(stopped_at) = instance.stopped_at {
+                    if let Ok(elapsed) = now.duration_since(stopped_at) {
+                        let delay = std::time::Duration::from_secs(instance.def.restart_delay_secs);
+                        if elapsed >= delay {
+                            to_restart.push((task_key.clone(), (*instance.def).clone()));
+                        }
+                    }
+                } else {
+                    to_restart.push((task_key.clone(), (*instance.def).clone()));
+                }
+            }
+            _ => {}
         }
     }
 

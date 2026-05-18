@@ -17,7 +17,7 @@ pub fn render_terminal(app: &App, frame: &mut Frame) {
         width: ow, height: oh,
     };
     frame.render_widget(Clear, overlay);
-    frame.render_widget(Paragraph::new("").style(Style::new().bg(Color::Indexed(235))), overlay);
+    frame.render_widget(Paragraph::new("").style(Style::new().bg(app.config.theme.bg_color())), overlay);
 
     // Split: output (top 80%) + input (bottom 20%)
     let [output_area, input_area] = Layout::vertical([
