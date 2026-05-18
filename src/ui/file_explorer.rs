@@ -107,9 +107,9 @@ pub fn render_file_explorer(app: &App, frame: &mut Frame) {
             );
         frame.render_widget(tree_para, tree_display_area);
 
-        if let Some(&entry_idx) = state.filtered_entries.get(state.selected) {
-            if let Some(entry) = state.entries.get(entry_idx) {
-                if !entry.is_dir {
+        if let Some(&entry_idx) = state.filtered_entries.get(state.selected)
+            && let Some(entry) = state.entries.get(entry_idx)
+                && !entry.is_dir {
                     let preview_content = if state.preview_lines.is_empty() {
                         vec![Line::from(Span::styled(
                             "(empty or binary)",
@@ -137,8 +137,6 @@ pub fn render_file_explorer(app: &App, frame: &mut Frame) {
                         .wrap(Wrap { trim: false });
                     frame.render_widget(preview_para, preview_area);
                 }
-            }
-        }
     }
 }
 
@@ -206,6 +204,10 @@ impl ExploreState {
         let target = dir.unwrap_or(&self.root);
         if !target.is_dir() {
             return;
+        }
+
+        if dir.is_some() {
+            self.entries.retain(|e| e.depth != depth || !e.path.starts_with(target));
         }
 
         let mut new_entries: Vec<FileNode> = Vec::new();

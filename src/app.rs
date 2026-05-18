@@ -38,6 +38,7 @@ pub enum EventResult {
     Actions(Vec<Action>),
 }
 
+#[derive(Clone)]
 pub enum Action {
     OpenEditor,
     OpenShell,
@@ -828,8 +829,8 @@ impl App {
 
     fn handle_explore_key(&mut self, key: KeyEvent) -> EventResult {
         // If in search mode within explorer, handle search input first
-        if let Some(ref mut state) = self.explorer_state {
-            if state.searching {
+        if let Some(ref mut state) = self.explorer_state
+            && state.searching {
                 match key.code {
                     KeyCode::Esc => {
                         state.searching = false;
@@ -854,7 +855,6 @@ impl App {
                     _ => return EventResult::Continue,
                 }
             }
-        }
 
         match key.code {
             KeyCode::Esc | KeyCode::Char('q') => {
@@ -878,9 +878,9 @@ impl App {
                 EventResult::Continue
             }
             KeyCode::Enter => {
-                if let Some(ref mut state) = self.explorer_state {
-                    if let Some(&entry_idx) = state.filtered_entries.get(state.selected) {
-                        if let Some(entry) = state.entries.get(entry_idx) {
+                if let Some(ref mut state) = self.explorer_state
+                    && let Some(&entry_idx) = state.filtered_entries.get(state.selected)
+                        && let Some(entry) = state.entries.get(entry_idx) {
                             if entry.is_dir {
                                 let dir_path = entry.path.clone();
                                 let depth = entry.depth + 1;
@@ -894,21 +894,16 @@ impl App {
                                     content.lines().take(200).map(|l| l.to_string()).collect();
                             }
                         }
-                    }
-                }
                 EventResult::Continue
             }
             KeyCode::Char('o') => {
-                if let Some(ref state) = self.explorer_state {
-                    if let Some(&entry_idx) = state.filtered_entries.get(state.selected) {
-                        if let Some(entry) = state.entries.get(entry_idx) {
-                            if !entry.is_dir {
+                if let Some(ref state) = self.explorer_state
+                    && let Some(&entry_idx) = state.filtered_entries.get(state.selected)
+                        && let Some(entry) = state.entries.get(entry_idx)
+                            && !entry.is_dir {
                                 let path = entry.path.clone();
                                 return EventResult::Action(Action::OpenFile(path));
                             }
-                        }
-                    }
-                }
                 EventResult::Continue
             }
             KeyCode::Char('/') => {
@@ -961,46 +956,46 @@ impl App {
                 // ── Bulk actions across all selected projects ──
                 KeyCode::Char('o') | KeyCode::Enter if !self.selected_projects.is_empty() => {
                     self.selection_mode = false;
-                    return EventResult::Action(Action::OpenEditor);
+                    return EventResult::Actions(vec![Action::OpenEditor; self.selected_projects.len()]);
                 }
                 KeyCode::Char('s') if !self.selected_projects.is_empty() => {
-                    if self.filtered_indices.is_empty() { return EventResult::Continue; }
-                    let task_name = {
-                        if let Some(key) = self.selected_project_key()
-                            && let Some(tasks) = self.project_tasks.get(&key)
-                            && self.task_selected_index < tasks.len()
-                        {
-                            tasks[self.task_selected_index].name.clone()
-                        } else { return EventResult::Continue; }
-                    };
                     self.selection_mode = false;
-                    return EventResult::Action(Action::StartTask(task_name));
+                    let mut actions = vec![];
+                    for &real_idx in &self.selected_projects {
+                        let key = self.projects[real_idx].path.to_string_lossy().to_string();
+                        if let Some(tasks) = self.project_tasks.get(&key)
+                            && let Some(task) = tasks.get(self.task_selected_index.min(tasks.len().saturating_sub(1)))
+                        {
+                            actions.extend(self.start_task_with_deps(&task.name, 0));
+                        }
+                    }
+                    return EventResult::Actions(actions);
                 }
                 KeyCode::Char('S') if !self.selected_projects.is_empty() => {
-                    if self.filtered_indices.is_empty() { return EventResult::Continue; }
-                    let task_name = {
-                        if let Some(key) = self.selected_project_key()
-                            && let Some(tasks) = self.project_tasks.get(&key)
-                            && self.task_selected_index < tasks.len()
-                        {
-                            tasks[self.task_selected_index].name.clone()
-                        } else { return EventResult::Continue; }
-                    };
                     self.selection_mode = false;
-                    return EventResult::Action(Action::StopTask(task_name));
+                    let mut actions = vec![];
+                    for &real_idx in &self.selected_projects {
+                        let key = self.projects[real_idx].path.to_string_lossy().to_string();
+                        if let Some(tasks) = self.project_tasks.get(&key)
+                            && let Some(task) = tasks.get(self.task_selected_index.min(tasks.len().saturating_sub(1)))
+                        {
+                            actions.push(Action::StopTask(task.name.clone()));
+                        }
+                    }
+                    return EventResult::Actions(actions);
                 }
                 KeyCode::Char('r') if !self.selected_projects.is_empty() => {
-                    if self.filtered_indices.is_empty() { return EventResult::Continue; }
-                    let task_name = {
-                        if let Some(key) = self.selected_project_key()
-                            && let Some(tasks) = self.project_tasks.get(&key)
-                            && self.task_selected_index < tasks.len()
-                        {
-                            tasks[self.task_selected_index].name.clone()
-                        } else { return EventResult::Continue; }
-                    };
                     self.selection_mode = false;
-                    return EventResult::Action(Action::RestartTask(task_name));
+                    let mut actions = vec![];
+                    for &real_idx in &self.selected_projects {
+                        let key = self.projects[real_idx].path.to_string_lossy().to_string();
+                        if let Some(tasks) = self.project_tasks.get(&key)
+                            && let Some(task) = tasks.get(self.task_selected_index.min(tasks.len().saturating_sub(1)))
+                        {
+                            actions.push(Action::RestartTask(task.name.clone()));
+                        }
+                    }
+                    return EventResult::Actions(actions);
                 }
                 _ => {
                     self.selection_mode = false;
@@ -1119,9 +1114,7 @@ impl App {
             }
             KeyCode::Char('`') => {
                 self.term_input.clear();
-                self.term_cwd = if let Some(key) = self.selected_project_key() {
-                    Some(key.into())
-                } else { None };
+                self.term_cwd = self.selected_project_key().map(|key| key.into());
                 self.mode = AppMode::Terminal;
                 EventResult::Continue
             }
