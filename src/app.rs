@@ -846,7 +846,8 @@ impl App {
 
     fn handle_terminal_key(&mut self, key: KeyEvent) -> EventResult {
         match key.code {
-            KeyCode::Esc | KeyCode::Char('q') => {
+            // Only Esc exits terminal mode — 'q' goes to the shell (vim/less/etc. use it!)
+            KeyCode::Esc => {
                 self.term_parser = None;
                 self.term_stdin = None;
                 self.term_tx = None;
